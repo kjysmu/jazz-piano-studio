@@ -1,0 +1,6 @@
+Salamander Grand Piano by Alexander Holm
+Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
+https://github.com/Tonejs/audio/tree/master/salamander
+
+Offbeat uses a selection of the Tone.js MP3 encodings of these recordings. The piano player transposes samples and applies an amplitude envelope during playback.

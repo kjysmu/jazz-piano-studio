@@ -1,0 +1,353 @@
+import { tracks } from './content/curriculum.js';
+import { icon, esc, brand, openDialog, toast } from './ui.js';
+import { account, syncState, loadProvider, connect, disconnect, restore, addEvent } from './progress.js';
+import {
+  overview,
+  pathsPage,
+  pathPage,
+  lessonPage,
+  progressPage,
+  libraryPage,
+  updateLibrary,
+  getTrack,
+  getLesson,
+  missingPage,
+} from './learning.js';
+import { quizRoom, quizPage, quizAction, setQuizLength, resetQuizAudio } from './quiz-room.js';
+import {
+  practicePage,
+  practiceAction,
+  changePractice,
+  changeTempo,
+  savePractice,
+  bindKeyboard,
+  stopPractice,
+} from './practice.js';
+import { metro, playSequence, stopSequence, stopMetro } from './audio.js';
+
+const main = document.getElementById('main'),
+  sidebar = document.getElementById('sidebar'),
+  header = document.getElementById('topbar'),
+  modal = document.getElementById('modal');
+const nav = [
+  ['overview', 'overview', 'Overview'],
+  ['paths', 'paths', 'Learning paths'],
+  ['quizzes', 'quiz', 'Quiz room'],
+  ['practice', 'piano', 'Practice room'],
+  ['progress', 'progress', 'My progress'],
+];
+const names = {
+  overview: 'Overview',
+  paths: 'Learning paths',
+  path: 'Learning paths',
+  lesson: 'Learning paths',
+  quizzes: 'Quiz room',
+  quiz: 'Quiz room',
+  practice: 'Practice room',
+  progress: 'My progress',
+  library: 'Reference library',
+};
+let route = { page: 'overview' },
+  lessonPlaying = '',
+  mobileOpen = false;
+function readRoute() {
+  const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
+  return { page: page || 'overview', id: id || '' };
+}
+function activeNav() {
+  return { path: 'paths', lesson: 'paths', quiz: 'quizzes' }[route.page] || route.page;
+}
+function navigationItem([to, glyph, label]) {
+  return `<a class="nav-item" href="#/${to}" ${activeNav() === to ? 'aria-current="page"' : ''}>${icon(glyph, 19)}<span>${label}</span></a>`;
+}
+function drawSidebar() {
+  sidebar.innerHTML = `<div class="side-brand">${brand()}<button class="icon-button mobile-close" aria-label="Close navigation" data-action="menu">${icon('x')}</button></div><nav><div class="nav-heading">Workspace</div>${nav.map(navigationItem).join('')}<div class="nav-heading second">Resources</div>${navigationItem(['library', 'library', 'Reference library'])}</nav><div class="side-bottom"><div class="side-metro"><div class="side-metro-head">${icon('tempo', 18)}<button data-action="tempo-dialog">Metronome</button></div><div class="side-metro-body"><button class="meter-value" data-action="tempo-dialog" aria-label="Adjust metronome tempo"><strong data-bpm>${metro.bpm}</strong> <small>BPM</small></button><button class="round-play" data-action="toggle-metro" data-metro-small aria-label="${metro.active ? 'Stop' : 'Start'} metronome">${icon(metro.active ? 'stop' : 'play', 15)}</button></div><div class="beat-dots">${[0, 1, 2, 3].map((n) => `<i data-beat="${n}"></i>`).join('')}</div></div></div>`;
+}
+function drawHeader() {
+  const segment = activeNav(),
+    child =
+      route.page === 'path'
+        ? getTrack(route.id)?.title
+        : route.page === 'lesson'
+          ? 'Lesson'
+          : route.page === 'quiz'
+            ? 'Session'
+            : '';
+  const label = names[route.page] || 'Studio';
+  header.innerHTML = `<div class="desktop-crumb"><a href="#/overview">Studio</a>${icon('next', 12)}${child ? `<a href="#/${segment}">${label}</a>${icon('next', 12)}<strong>${esc(child)}</strong>` : `<strong>${label}</strong>`}</div><div class="mobile-nav"><button class="icon-button" data-action="menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="${mobileOpen}">${icon('menu')}</button>${brand()}</div><div class="top-actions">${account ? `<button class="button secondary account-button" data-action="account">${icon('user', 16)} ${esc(account.name)}</button>` : `<button class="button plain" data-action="signin">Sign in</button><button class="button primary" data-action="signup">Create account</button>`}</div>`;
+}
+function drawContent() {
+  const { page, id } = route;
+  const views = {
+    overview,
+    paths: pathsPage,
+    path: () => pathPage(id),
+    lesson: () => lessonPage(id),
+    quizzes: quizRoom,
+    quiz: () => quizPage(id),
+    practice: practicePage,
+    progress: progressPage,
+    library: libraryPage,
+  };
+  main.innerHTML = (Object.hasOwn(views, page) ? views[page] : missingPage)();
+  if (page === 'library') updateLibrary();
+  const title =
+    page === 'lesson' ? getLesson(id)?.title : page === 'path' ? getTrack(id)?.title : names[page];
+  document.title = `${title || 'Studio'} · Offbeat Jazz Piano${title === 'Overview' ? ' Studio' : ''}`;
+}
+function menu(open) {
+  mobileOpen = open;
+  sidebar.classList.toggle('open', open);
+  document.querySelector('.workbench').inert = open;
+  const shade = document.querySelector('.mobile-shade');
+  shade.hidden = !open;
+  document.body.classList.toggle('menu-open', open);
+  const btn = header.querySelector('[aria-controls=sidebar]');
+  btn?.setAttribute('aria-expanded', String(open));
+  if (open) sidebar.querySelector('.mobile-close')?.focus();
+}
+function navigate(focus = true) {
+  if (mobileOpen) menu(false);
+  stopPractice();
+  resetQuizAudio();
+  lessonPlaying = '';
+  route = readRoute();
+  drawSidebar();
+  drawHeader();
+  drawContent();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (focus) main.focus({ preventScroll: true });
+}
+function renderAccount(kind) {
+  const signup = kind === 'signup';
+  const modalHtml = `<div class="dialog-body auth-box"><img src="./assets/mark.svg" alt="" width="42" height="42"><span class="eyebrow accent">Offbeat account</span><h2>${signup ? 'Create your account' : 'Welcome back'}</h2><p>${signup ? 'Create a Puter account to keep your lessons, quiz history, and practice log together across devices.' : 'Sign in with your Puter account to open your practice log on this device.'}</p><div class="auth-detail">${icon('cloud', 18)}<span>Guest activity on this device will be added to your account when you connect.</span></div><button class="button primary" data-action="auth-go" disabled>Connecting to Puter…</button><p id="auth-status" class="fine" role="status"></p><button class="text-link" data-action="close-dialog">Continue as a guest</button></div>`;
+  openDialog(modalHtml, signup ? 'Create your account' : 'Sign in');
+  loadProvider()
+    .then(() => {
+      const b = modal.querySelector('[data-action="auth-go"]');
+      if (!b) return;
+      b.disabled = false;
+      b.textContent = 'Continue with Puter';
+      const p = modal.querySelector('#auth-status');
+      if (p)
+        p.textContent = signup
+          ? 'Choose a sign-up method in the secure window.'
+          : 'Choose Log In in the Puter window to use an existing account.';
+    })
+    .catch((error) => {
+      const p = modal.querySelector('#auth-status');
+      if (p) p.textContent = error.message;
+      const b = modal.querySelector('[data-action="auth-go"]');
+      if (b) {
+        b.disabled = false;
+        b.dataset.action = kind;
+        b.textContent = 'Try again';
+      }
+    });
+}
+function showAccount() {
+  openDialog(
+    `<div class="dialog-body"><span class="quick-icon rose">${icon('user', 23)}</span><span class="eyebrow accent">Studio account</span><h2>${esc(account?.name)}</h2><p data-sync-state>${esc(syncState)}</p><div class="actions"><button class="button primary" data-action="sync">Sync now</button><button class="button secondary" data-action="signout">Sign out</button></div></div>`,
+    'Studio account',
+  );
+}
+function playLesson(id) {
+  if (lessonPlaying === id) {
+    stopSequence();
+    return;
+  }
+  const lesson = getLesson(id);
+  if (!lesson) return;
+  const button = main.querySelector('[data-action="lesson-play"]');
+  const update = (running) => {
+    if (button?.isConnected)
+      button.innerHTML =
+        icon(running ? 'stop' : 'play', 15) + (running ? ' Stop example' : ' Play example');
+  };
+  stopSequence();
+  lessonPlaying = id;
+  update(true);
+  void playSequence(lesson.example, {
+    onEvent: (i) => {
+      main
+        .querySelectorAll('[data-example-step]')
+        .forEach((el, n) => el.classList.toggle('current', i === n));
+    },
+    onEnd: () => {
+      lessonPlaying = '';
+      update(false);
+      main.querySelectorAll('.note-strip .current').forEach((el) => el.classList.remove('current'));
+    },
+  }).catch(() => {
+    lessonPlaying = '';
+    update(false);
+    toast('Audio could not start in this browser.');
+  });
+}
+function refreshTempo() {
+  document.querySelectorAll('[data-bpm]').forEach((e) => (e.textContent = metro.bpm));
+  document.querySelectorAll('[data-tempo-number]').forEach((e) => (e.value = metro.bpm));
+  document.querySelectorAll('[data-metro-small]').forEach((e) => {
+    e.innerHTML = icon(metro.active ? 'stop' : 'play', 15);
+    e.setAttribute('aria-label', (metro.active ? 'Stop' : 'Start') + ' metronome');
+  });
+  document.querySelectorAll('[data-metro-full]').forEach((e) => {
+    e.innerHTML = icon('tempo', 16) + (metro.active ? ' Stop metronome' : ' Start metronome');
+  });
+  if (!metro.active) document.querySelectorAll('[data-beat]').forEach((e) => e.classList.remove('on'));
+}
+document.addEventListener('click', async (e) => {
+  if (e.target.closest('.skip')) {
+    e.preventDefault();
+    main.focus();
+    return;
+  }
+  if (e.target.closest('.mobile-shade')) {
+    menu(false);
+    return;
+  }
+  if (e.target.closest('a[href^="#/"]') && mobileOpen) menu(false);
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const a = el.dataset.action;
+  if (a === 'menu') {
+    menu(!mobileOpen);
+    return;
+  }
+  if (a === 'close-dialog') {
+    modal.close();
+    return;
+  }
+  if (a === 'signup' || a === 'signin') {
+    renderAccount(a);
+    return;
+  }
+  if (a === 'account') {
+    showAccount();
+    return;
+  }
+  if (a === 'auth-go') {
+    const status = modal.querySelector('#auth-status');
+    el.disabled = true;
+    if (status) status.textContent = 'Complete the account step in the Puter window.';
+    try {
+      await connect();
+      modal.close();
+      toast('Your studio account is connected.');
+    } catch (err) {
+      const code = err?.error || err?.code;
+      if (status)
+        status.textContent =
+          code === 'popup_blocked'
+            ? 'Allow pop-ups for this site, then try again.'
+            : code === 'auth_window_closed'
+              ? 'The sign-in window closed. You can try again.'
+              : 'Sign-in did not finish. Reopen the account window to try again.';
+    } finally {
+      el.disabled = false;
+    }
+    return;
+  }
+  if (a === 'signout') {
+    disconnect();
+    modal.close();
+    toast('Signed out. You are practicing as a guest.');
+    return;
+  }
+  if (a === 'sync') {
+    el.disabled = true;
+    await restore();
+    el.disabled = false;
+    if (account) showAccount();
+    else modal.close();
+    return;
+  }
+  if (a.startsWith('quiz-')) {
+    quizAction(a, el.dataset.value, route.id, drawContent);
+    return;
+  }
+  if (a === 'lesson-play') {
+    playLesson(el.dataset.lesson);
+    return;
+  }
+  if (a === 'complete-lesson') {
+    if (!getLesson(el.dataset.lesson)) return;
+    addEvent('lesson', el.dataset.lesson, {}, 'lesson-' + el.dataset.lesson);
+    stopSequence();
+    drawContent();
+    toast('Lesson added to your practice log.');
+    main.querySelector('.mastery a')?.focus({ preventScroll: true });
+    return;
+  }
+  practiceAction(a);
+});
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (el.matches('[data-tempo-number]')) {
+    changeTempo(el.value);
+    return;
+  }
+  if (el.id === 'quiz-length') {
+    setQuizLength(el.value);
+    return;
+  }
+  if (el.id === 'library-kind') {
+    updateLibrary();
+    return;
+  }
+  changePractice(el.id, el.value, drawContent);
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'library-search') updateLibrary();
+});
+document.addEventListener('submit', (e) => {
+  if (e.target.id === 'practice-form') {
+    e.preventDefault();
+    savePractice(e.target);
+  }
+});
+modal.addEventListener('click', (e) => {
+  if (e.target === modal) {
+    const r = modal.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      modal.close();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && mobileOpen) {
+    menu(false);
+    header.querySelector('[aria-controls=sidebar]')?.focus();
+  }
+});
+window.addEventListener('offbeat-tempo', refreshTempo);
+window.addEventListener('offbeat-beat', (e) => {
+  document
+    .querySelectorAll('[data-beat]')
+    .forEach((el) => el.classList.toggle('on', +el.dataset.beat === e.detail));
+});
+window.addEventListener('offbeat-progress', (e) => {
+  if (e.detail === 'identity') {
+    stopPractice();
+    resetQuizAudio();
+    drawHeader();
+    drawContent();
+  } else if (
+    ['remote', 'activity'].includes(e.detail) &&
+    ['overview', 'progress', 'path', 'paths', 'quizzes'].includes(route.page)
+  )
+    drawContent();
+  else if (e.detail === 'remote' && route.page === 'quiz' && route.id === 'daily') drawContent();
+  const status = modal.querySelector('[data-sync-state]');
+  if (status) status.textContent = syncState;
+});
+window.addEventListener('hashchange', () => navigate());
+window.addEventListener('pagehide', () => {
+  stopPractice();
+  stopMetro();
+});
+window.matchMedia('(min-width: 861px)').addEventListener('change', (e) => {
+  if (e.matches && mobileOpen) menu(false);
+});
+bindKeyboard();
+navigate(false);
+void restore();

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f7f3">
+  <meta name="description" content="Study jazz piano with guided lessons, listening quizzes, a playable keyboard, and a personal practice log.">
+  <title>Offbeat — Jazz Piano Studio</title>
+  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="./assets/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/fonts/dm-serif-text.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./studio.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside id="sidebar" aria-label="Studio navigation"></aside>
+    <div class="workbench">
+      <header id="topbar"></header>
+      <main id="main" tabindex="-1"><p class="initial">Opening the studio…</p></main>
+    </div>
+  </div>
+  <button class="mobile-shade" hidden type="button" aria-label="Close navigation"></button>
+  <dialog id="modal"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript>Turn on JavaScript to use the lessons, quizzes and playable piano.</noscript>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
