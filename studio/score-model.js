@@ -23,8 +23,10 @@ export function passage(score, bar = null, fromEvent = 0, barCount = 1) {
   let tick = 0;
   for (const [i, e] of score.events.entries()) {
     const end = tick + e.beats;
-    const beats = Math.min(end, to) - Math.max(tick, from);
-    if (i >= fromEvent && beats > 0.00001) {
+    const overlap = Math.min(end, to) - Math.max(tick, from);
+    if (i >= fromEvent && overlap > 0.00001) {
+      // Preserve the written subdivision when neither boundary cuts the note.
+      const beats = Math.abs(overlap - e.beats) < 1e-8 ? e.beats : overlap;
       events.push({ ...e, beats });
       indices.push(i);
     }

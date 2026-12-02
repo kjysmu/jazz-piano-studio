@@ -1,4 +1,9 @@
 const drawings = {
+  mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5.5 10v1a6.5 6.5 0 0 0 13 0v-1M12 18v4m-4 0h8"/>',
+  record: '<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/>',
+  bandstand: '<path d="M3 16V8m4 12V4m5 14V6m5 15V3m4 13V8"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  previous: '<path d="m15 5-7 7 7 7"/>',
   overview:
     '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   paths: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 5 9 5 9-5"/>',

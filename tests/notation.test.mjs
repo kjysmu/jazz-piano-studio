@@ -144,6 +144,8 @@ test('form sections cover each complete head and isolate the same events as the 
     'abac-the-typesetter',
     'footbridge-waltz-performance',
     'market-after-dark-performance',
+    'session-locksmith-blues',
+    'session-window-seat-bossa',
   ]) {
     const { example: score } = lessons.find((lesson) => lesson.id === id);
     const length = beatsPerBar(score);

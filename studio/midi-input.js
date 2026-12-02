@@ -35,19 +35,46 @@ function portsChanged() {
   for (const input of inputs.keys()) if (!available.includes(input)) removeInput(input);
   for (const input of available) {
     if (inputs.has(input)) continue;
-    const down = new Set();
+    const down = new Set(),
+      pedals = new Set(),
+      deferred = new Map();
+    function release(key) {
+      releaseKey(key);
+      down.delete(key);
+      deferred.delete(key);
+    }
     const handler = ({ data }) => {
       const [status, note, velocity] = data;
+      const command = status & 0xf0,
+        channel = status & 15;
+      if (command === 0xb0) {
+        if (note === 64) {
+          if (velocity >= 64) pedals.add(channel);
+          else {
+            pedals.delete(channel);
+            for (const [key, ch] of deferred) if (ch === channel) release(key);
+          }
+        } else if (note === 120 || note === 123) {
+          pedals.delete(channel);
+          for (const key of down)
+            if (key.startsWith('midi-' + input.id + '-' + channel + '-')) release(key);
+        }
+        return;
+      }
       if (!Number.isInteger(note) || note < 21 || note > 108) return;
-      const command = status & 0xf0;
-      const key = 'midi-' + input.id + '-' + (status & 15) + '-' + note;
+      const key = 'midi-' + input.id + '-' + channel + '-' + note;
       if (command === 0x90 && velocity > 0) {
-        if (!document.getElementById('piano-answer') || document.querySelector('dialog[open]')) return;
+        if (
+          !document.querySelector('#piano-answer, #band-piano') ||
+          document.querySelector('dialog[open]')
+        )
+          return;
+        if (down.has(key)) release(key);
         down.add(key);
-        pressKey(key, note);
+        pressKey(key, note, 0.17 + (0.83 * velocity) / 127);
       } else if (command === 0x80 || (command === 0x90 && velocity === 0)) {
-        releaseKey(key);
-        down.delete(key);
+        if (pedals.has(channel) && down.has(key)) deferred.set(key, channel);
+        else release(key);
       }
     };
     input.addEventListener('midimessage', handler);

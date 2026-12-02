@@ -66,11 +66,11 @@ test('every question has a unique prompt, four different choices and a playable 
   }
 });
 
-test('each workshop has a unique lesson address, specific readings and its own interpretation checks', () => {
+test('each workshop and session study has a unique lesson address, specific readings and its own interpretation checks', () => {
   const sourceIds = new Set(sources.map((source) => source.id));
   assert.equal(sourceIds.size, sources.length);
   assert.equal(lessonMap.size, lessons.length);
-  for (const lesson of lessons.filter((l) => l.workshop)) {
+  for (const lesson of lessons.filter((l) => l.workshop || l.session)) {
     assert.ok(lesson.sources.length && lesson.scoreChecks.length >= 2, lesson.id);
     for (const id of lesson.sources)
       assert.ok(sourceIds.has(id) && lesson.readings[id].trim(), lesson.id + ' ' + id);

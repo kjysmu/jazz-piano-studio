@@ -1,7 +1,17 @@
 import { beginScoreLayout, attachScores, leaveScores, scoreClick, scoreRate } from './score-view.js';
 import { tracks } from './content/curriculum.js';
 import { icon, esc, brand, openDialog, toast } from './ui.js';
-import { account, syncState, loadProvider, connect, disconnect, restore, addEvent } from './progress.js';
+import {
+  account,
+  accountKey,
+  syncState,
+  loadProvider,
+  connect,
+  disconnect,
+  restore,
+  addEvent,
+  savedLessons,
+} from './progress.js';
 import {
   overview,
   pathsPage,
@@ -34,7 +44,9 @@ import {
   changePiano,
   refreshPianoHistory,
 } from './piano-room.js';
-import { leaveMidi } from './midi-input.js';
+import { leaveMidi, toggleMidi } from './midi-input.js';
+import { bandPage, attachBand, leaveBand, bandAction, changeBand, bandAttack } from './bandstand.js';
+import { showFinder, updateFinder, finderKey } from './lesson-finder.js';
 import { catalogPage, updateCatalog, moreCatalog } from './catalog.js';
 
 const main = document.getElementById('main'),
@@ -46,6 +58,7 @@ const nav = [
   ['paths', 'paths', 'Learning paths'],
   ['quizzes', 'quiz', 'Quiz room'],
   ['practice', 'piano', 'Practice room'],
+  ['bandstand', 'bandstand', 'The bandstand'],
   ['progress', 'progress', 'My progress'],
 ];
 const names = {
@@ -60,6 +73,7 @@ const names = {
   library: 'Reference library',
   play: 'Play your answer',
   catalog: 'Lesson catalog',
+  bandstand: 'The bandstand',
 };
 let route = { page: 'overview' },
   mobileOpen = false;
@@ -68,6 +82,11 @@ function readRoute() {
   return { page: page || 'overview', id: id || '' };
 }
 function activeNav() {
+  if (
+    route.page === 'catalog' &&
+    (route.id === 'saved' || new URLSearchParams(readRoute().id.split('?')[1]).get('saved') === '1')
+  )
+    return 'catalog/saved';
   return (
     { path: 'paths', lesson: 'paths', catalog: 'paths', quiz: 'quizzes', play: 'quizzes' }[route.page] ||
     route.page
@@ -77,7 +96,22 @@ function navigationItem([to, glyph, label]) {
   return `<a class="nav-item" href="#/${to}" ${activeNav() === to ? 'aria-current="page"' : ''}>${icon(glyph, 19)}<span>${label}</span></a>`;
 }
 function drawSidebar() {
-  sidebar.innerHTML = `<div class="side-brand">${brand()}<button class="icon-button mobile-close" aria-label="Close navigation" data-action="menu">${icon('x')}</button></div><nav><div class="nav-heading">Workspace</div>${nav.map(navigationItem).join('')}<div class="nav-heading second">Resources</div>${navigationItem(['library', 'library', 'Reference library'])}</nav><div class="side-bottom"><div class="side-metro"><div class="side-metro-head">${icon('tempo', 18)}<button data-action="tempo-dialog">Metronome</button></div><div class="side-metro-body"><button class="meter-value" data-action="tempo-dialog" aria-label="Adjust metronome tempo"><strong data-bpm>${metro.bpm}</strong> <small>BPM</small></button><button class="round-play" data-action="toggle-metro" data-metro-small aria-label="${metro.active ? 'Stop' : 'Start'} metronome">${icon(metro.active ? 'stop' : 'play', 15)}</button></div><div class="beat-dots">${[0, 1, 2, 3].map((n) => `<i data-beat="${n}"></i>`).join('')}</div></div></div>`;
+  sidebar.innerHTML = `<div class="side-brand">${brand()}<button class="icon-button mobile-close" aria-label="Close navigation" data-action="menu">${icon('x')}</button></div><nav><div class="nav-heading">Workspace</div>${nav.map(navigationItem).join('')}<div class="nav-heading second">Your library</div>${navigationItem(['catalog/saved', 'bookmark', 'Saved lessons'])}${navigationItem(['library', 'library', 'Reference library'])}</nav><div class="side-bottom"><div class="side-metro"><div class="side-metro-head">${icon('tempo', 18)}<button data-action="tempo-dialog">Metronome</button></div><div class="side-metro-body"><button class="meter-value" data-action="tempo-dialog" aria-label="Adjust metronome tempo"><strong data-bpm>${metro.bpm}</strong> <small>BPM</small></button><button class="round-play" data-action="toggle-metro" data-metro-small aria-label="${metro.active ? 'Stop' : 'Start'} metronome">${icon(metro.active ? 'stop' : 'play', 15)}</button></div><div class="beat-dots">${[0, 1, 2, 3].map((n) => `<i data-beat="${n}"></i>`).join('')}</div></div></div>`;
+}
+function drawMobileNav() {
+  const links = [
+    ['overview', 'overview', 'Home'],
+    ['paths', 'book', 'Learn'],
+    ['bandstand', 'bandstand', 'Bandstand'],
+    ['quizzes', 'quiz', 'Quizzes'],
+    ['progress', 'progress', 'Progress'],
+  ];
+  document.getElementById('mobile-tabs').innerHTML = links
+    .map(
+      ([id, glyph, name]) =>
+        `<a href="#/${id}" ${activeNav() === id ? 'aria-current="page"' : ''}>${icon(glyph, 18)}<span>${name}</span></a>`,
+    )
+    .join('');
 }
 function drawHeader() {
   const segment = activeNav(),
@@ -90,7 +124,7 @@ function drawHeader() {
             ? 'Session'
             : '';
   const label = names[route.page] || 'Studio';
-  header.innerHTML = `<div class="desktop-crumb"><a href="#/overview">Studio</a>${icon('next', 12)}${child ? `<a href="#/${segment}">${label}</a>${icon('next', 12)}<strong>${esc(child)}</strong>` : `<strong>${label}</strong>`}</div><div class="mobile-nav"><button class="icon-button" data-action="menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="${mobileOpen}">${icon('menu')}</button>${brand()}</div><div class="top-actions">${account ? `<button class="button secondary account-button" data-action="account">${icon('user', 16)} ${esc(account.name)}</button>` : `<button class="button plain" data-action="signin">Sign in</button><button class="button primary" data-action="signup">Create account</button>`}</div>`;
+  header.innerHTML = `<div class="desktop-crumb"><a href="#/overview">Studio</a>${icon('next', 12)}${child ? `<a href="#/${segment}">${label}</a>${icon('next', 12)}<strong>${esc(child)}</strong>` : `<strong>${label}</strong>`}</div><div class="mobile-nav"><button class="icon-button" data-action="menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="${mobileOpen}">${icon('menu')}</button>${brand()}</div><div class="top-actions"><button class="finder-button" data-action="finder" aria-label="Find a lesson">${icon('search', 17)}<span>Find a lesson</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>${account ? `<button class="button secondary account-button" data-action="account">${icon('user', 16)} ${esc(account.name)}</button>` : `<button class="button plain" data-action="signin">Sign in</button><button class="button primary" data-action="signup" aria-label="Create account"><span class="account-long">Create account</span><span class="account-short" aria-hidden="true">Join</span></button>`}</div>`;
 }
 function drawContent() {
   const { page, id } = route;
@@ -102,6 +136,7 @@ function drawContent() {
     quizzes: quizRoom,
     quiz: () => quizPage(id),
     practice: practicePage,
+    bandstand: () => bandPage(id),
     play: () => pianoPage(id),
     catalog: () => catalogPage(readRoute().id),
     progress: progressPage,
@@ -120,6 +155,7 @@ function drawContent() {
   }
   if (page === 'catalog') updateCatalog();
   if (page === 'play') attachPiano();
+  if (page === 'bandstand') attachBand();
   const title =
     page === 'lesson' ? getLesson(id)?.title : page === 'path' ? getTrack(id)?.title : names[page];
   document.title = `${title || 'Studio'} · Offbeat Jazz Piano${title === 'Overview' ? ' Studio' : ''}`;
@@ -137,13 +173,19 @@ function menu(open) {
 }
 function navigate(focus = true) {
   if (mobileOpen) menu(false);
+  if (route.page === 'bandstand') leaveBand();
   stopPractice();
   leaveScores();
   const next = readRoute();
-  if (route.page === 'play' && next.page !== 'play') leaveMidi();
+  if (['play', 'bandstand'].includes(route.page) && next.page !== route.page) leaveMidi();
   route = next;
+  if (route.page === 'lesson' && getLesson(route.id))
+    try {
+      localStorage.setItem('offbeat.recent.' + accountKey(), route.id);
+    } catch {}
   drawSidebar();
   drawHeader();
+  drawMobileNav();
   drawContent();
   window.scrollTo({ top: 0, behavior: 'instant' });
   if (focus) main.focus({ preventScroll: true });
@@ -194,6 +236,7 @@ function refreshTempo() {
   if (!metro.active) document.querySelectorAll('[data-beat]').forEach((e) => e.classList.remove('on'));
 }
 document.addEventListener('click', async (e) => {
+  if (e.target.closest('#finder-results a')) modal.close();
   if (scoreClick(e.target)) return;
   if (e.target.closest('.skip')) {
     e.preventDefault();
@@ -211,6 +254,36 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
+  if (a === 'finder') {
+    showFinder();
+    return;
+  }
+  if (a.startsWith('band-')) {
+    await bandAction(a, el);
+    return;
+  }
+  if (a === 'keys-midi' && route.page === 'bandstand') {
+    await toggleMidi();
+    return;
+  }
+  if (a === 'save-lesson') {
+    const l = getLesson(el.dataset.lesson);
+    if (!l) return;
+    const saved = !savedLessons().has(l.id);
+    addEvent('bookmark', l.id, { saved });
+    el.setAttribute('aria-pressed', String(saved));
+    el.innerHTML = icon('bookmark', 16) + ' ' + (saved ? 'Lesson saved' : 'Save lesson');
+    toast(saved ? 'Lesson saved to your practice list.' : 'Lesson removed from your practice list.');
+    return;
+  }
+  if (a === 'lesson-jump') {
+    const target = document.getElementById(el.dataset.section);
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start' });
+    }
+    return;
+  }
   if (a === 'catalog-more') {
     moreCatalog();
     return;
@@ -289,11 +362,12 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (scoreRate(el)) return;
+  if (changeBand(el)) return;
   if (el.id === 'piano-skill' || el.id === 'piano-key') {
     changePiano(el);
     return;
   }
-  if (el.id === 'catalog-track' || el.id === 'catalog-collection') {
+  if (['catalog-track', 'catalog-collection', 'catalog-saved'].includes(el.id)) {
     updateCatalog(true);
     return;
   }
@@ -318,6 +392,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'library-search') updateLibrary();
   if (e.target.id === 'catalog-search') updateCatalog(true);
+  if (e.target.id === 'finder-term') updateFinder();
 });
 document.addEventListener('submit', (e) => {
   if (e.target.id === 'quiz-builder') {
@@ -338,6 +413,15 @@ modal.addEventListener('click', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+    if (!modal.open || document.getElementById('finder-term')) {
+      e.preventDefault();
+      if (!modal.open) showFinder();
+      else document.getElementById('finder-term').focus();
+    }
+    return;
+  }
+  finderKey(e);
   if (e.key === 'Escape' && mobileOpen) {
     menu(false);
     header.querySelector('[aria-controls=sidebar]')?.focus();
@@ -351,6 +435,13 @@ window.addEventListener('offbeat-beat', (e) => {
 });
 window.addEventListener('offbeat-progress', (e) => {
   if (e.detail === 'identity') {
+    if (
+      route.page === 'bandstand' &&
+      document.querySelector('.band-deck[data-mode]:not([data-mode="ready"])')
+    ) {
+      drawHeader();
+      return;
+    }
     leaveMidi();
     stopPractice();
     leaveScores();
@@ -364,11 +455,22 @@ window.addEventListener('offbeat-progress', (e) => {
   else if (e.detail === 'remote' && route.page === 'play') refreshPianoHistory();
   else if (e.detail === 'remote' && route.page === 'quiz' && ['daily', 'check-in'].includes(route.id))
     drawContent();
+  if (e.detail === 'remote' && route.page === 'catalog') updateCatalog();
+  if (e.detail === 'remote' && route.page === 'lesson') {
+    const b = main.querySelector('[data-action="save-lesson"]');
+    if (b) {
+      const isSaved = savedLessons().has(route.id);
+      b.setAttribute('aria-pressed', String(isSaved));
+      b.innerHTML = icon('bookmark', 16) + ' ' + (isSaved ? 'Lesson saved' : 'Save lesson');
+    }
+  }
   const status = modal.querySelector('[data-sync-state]');
   if (status) status.textContent = syncState;
 });
 window.addEventListener('hashchange', () => navigate());
+window.addEventListener('offbeat-before-identity', leaveBand);
 window.addEventListener('pagehide', () => {
+  leaveBand();
   leaveMidi();
   stopPractice();
   stopMetro();
@@ -376,6 +478,9 @@ window.addEventListener('pagehide', () => {
 window.matchMedia('(min-width: 861px)').addEventListener('change', (e) => {
   if (e.matches && mobileOpen) menu(false);
 });
-bindKeyboard(capturePiano);
+bindKeyboard((midi) => {
+  capturePiano(midi);
+  bandAttack();
+});
 navigate(false);
 void restore();

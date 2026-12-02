@@ -152,7 +152,7 @@ export function practicePage() {
       ? `Play the guide tones of ${ex.events[0].label} and listen as they resolve through ${ex.events[1].label} to ${ex.events[2].label}.`
       : cadences[progression].hint;
   return `${pageHead('Practice room', 'Take a progression around the keys, play along, and log your time.', `<button class="button primary" data-action="log-practice">${icon('plus', 16)} Log practice</button>`)}
-  <section class="panel practice-panel"><div class="split-head"><div><span class="eyebrow accent">Play-along</span><h2>Progression player</h2></div><span class="stat-icon rose">${icon('vinyl', 20)}</span></div><div class="practice-controls"><label>Progression<select id="cadence">${Object.entries(
+  <a class="practice-band" href="#/bandstand"><span class="practice-band-icon">${icon('bandstand', 26)}</span><span><strong>The bandstand</strong><small>Rehearse with bass and drums. Record and review a chorus.</small></span></a><section class="panel practice-panel"><div class="split-head"><div><span class="eyebrow accent">Play-along</span><h2>Progression player</h2></div><span class="stat-icon rose">${icon('vinyl', 20)}</span></div><div class="practice-controls"><label>Progression<select id="cadence">${Object.entries(
     cadences,
   )
     .map(
@@ -265,10 +265,10 @@ export function savePractice(form) {
   toast(`${mins} practice minute${mins === 1 ? '' : 's'} saved.`);
 }
 let onPianoNote;
-export function pressKey(key, midi) {
+export function pressKey(key, midi, velocity = 1) {
   if (held.has(key)) return;
   try {
-    held.set(key, { midi, release: playKey(midi) });
+    held.set(key, { midi, release: playKey(midi, velocity) });
   } catch {
     held.set(key, { midi, release() {} });
     toast('Audio could not start in this browser.');

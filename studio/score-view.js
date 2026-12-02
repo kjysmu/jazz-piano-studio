@@ -60,9 +60,9 @@ export function scoreChoice(id, score, description) {
   entries.set(id, { score, compact: true });
   return `<span class="score-answer"><span class="sr">${esc(description)}</span><span class="score-paper compact" data-score-paper="${esc(id)}" aria-hidden="true"></span></span>`;
 }
-export function updateEntryScore(el, score) {
+export function updateEntryScore(el, score, options = { compact: true }) {
   const id = el.dataset.scorePaper;
-  entries.set(id, { score, compact: true });
+  entries.set(id, { score, ...options });
   delete el.dataset.width;
   observer?.observe(el);
   void drawPaper(el);

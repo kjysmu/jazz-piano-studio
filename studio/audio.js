@@ -96,10 +96,13 @@ function voice(midi, at, length, velocity = 1) {
   else node.stop(at + 16);
   return release;
 }
-export function playKey(midi) {
+export function audioGraph() {
+  return { context: audio(), output };
+}
+export function playKey(midi, velocity = 1) {
   const ac = audio();
   void sample(midi);
-  return voice(midi, ac.currentTime + 0.005, null);
+  return voice(midi, ac.currentTime + 0.005, null, velocity);
 }
 
 let sequenceId = 0,

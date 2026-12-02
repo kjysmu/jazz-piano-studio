@@ -4,6 +4,8 @@ import { advancedHarmonyStudies } from './advanced-harmony-studies.js';
 import { workshopTheory, workshopTheorySources } from './workshop-foundations-harmony.js';
 import { workshopPerformance, workshopPerformanceSources } from './workshop-rhythm-repertoire.js';
 import { workshopLanguage, workshopLanguageSources } from './workshop-voicings-improvisation.js';
+import { sessionTechnique, sessionTechniqueSources } from './session-technique.js';
+import { sessionBandstand, sessionBandstandSources } from './session-bandstand.js';
 
 export const tracks = [
   { id: "foundations", title: "Foundations", level: "Beginner", description: "Find your way around a lead sheet, hear chord qualities, and move a phrase into a new key." },
@@ -38,7 +40,7 @@ export const sources = [
   { id: "blue-note", type: "web", title: "Cannonball Adderley: Somethin’ Else", author: "Blue Note Records", detail: "The record label’s feature includes listening links and discusses the opening track, Autumn Leaves, and Hank Jones’s accompaniment.", url: "https://www.bluenote.com/spotlight/cannonball-adderley-somethin-else/" },
   { id: "miles-modal", type: "web", title: "Kind of Blue", author: "Miles Davis Official Site", detail: "Listen to So What and follow the shift in tonal center during the chorus.", url: "https://www.milesdavis.com/albums/kind-of-blue/" },
   { id: "jazz-elements", type: "web", title: "The Elements of Jazz", author: "Jazz in America · Herbie Hancock Institute of Jazz", detail: "The student handout defines a chorus, head, vamp and common song forms and discusses musical conversation.", url: "https://www.jazzinamerica.org/pdf/11/handout2.pdf" },
-  ...workshopTheorySources, ...workshopPerformanceSources, ...workshopLanguageSources
+  ...workshopTheorySources, ...workshopPerformanceSources, ...workshopLanguageSources, ...sessionTechniqueSources, ...sessionBandstandSources
 ];
 
 const curriculum = [
@@ -670,10 +672,12 @@ for (const lesson of curriculum) {
 }
 const additionalStudies = [...advancedHarmonyStudies, ...advancedPerformanceStudies];
 const workshops = [...workshopTheory, ...workshopPerformance, ...workshopLanguage];
+const sessionStudies = [...sessionTechnique,...sessionBandstand];
 export const lessons = tracks.flatMap(track => [
   ...curriculum.filter(l => l.track === track.id),
   ...additionalStudies.filter(l => l.track === track.id).map(l=>({...l,extended:true})),
-  ...workshops.filter(l => l.track === track.id).map(l=>({...l,extended:true,workshop:true}))
+  ...workshops.filter(l => l.track === track.id).map(l=>({...l,extended:true,workshop:true})),
+  ...sessionStudies.filter(l=>l.track===track.id).map(l=>({...l,extended:true,session:true}))
 ]).map(({ reading, ...lesson }) => ({
   ...lesson,
   sources: Object.keys(reading),

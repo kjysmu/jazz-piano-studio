@@ -58,6 +58,24 @@ function valid(event) {
   )
     return false;
   if (event.type === 'answer' || event.type === 'keyboard') return typeof event.correct === 'boolean';
+  if (event.type === 'bookmark') return typeof event.saved === 'boolean';
+  if (event.type === 'take')
+    return (
+      Number.isFinite(event.seconds) &&
+      event.seconds > 0 &&
+      event.seconds <= 3600 &&
+      Number.isInteger(event.bpm) &&
+      event.bpm >= 45 &&
+      event.bpm <= 220 &&
+      Number.isSafeInteger(event.first) &&
+      event.first >= 1 &&
+      Number.isSafeInteger(event.last) &&
+      event.last >= event.first &&
+      Number.isInteger(event.choruses) &&
+      event.choruses >= 1 &&
+      event.choruses <= 3 &&
+      (event.source === 'keys' || event.source === 'mic')
+    );
   if (event.type === 'practice')
     return Number.isInteger(event.minutes) && event.minutes >= 1 && event.minutes <= 240;
   return event.type === 'lesson';
@@ -91,6 +109,15 @@ function persist(scope, event, sent) {
 }
 export const events = () =>
   [...records.values()].map((row) => row.event).sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+export function savedLessons(list = events()) {
+  const saved = new Set();
+  for (const e of list)
+    if (e.type === 'bookmark') {
+      if (e.saved) saved.add(e.item);
+      else saved.delete(e.item);
+    }
+  return saved;
+}
 export function addEvent(type, item, extra = {}, id = crypto.randomUUID()) {
   if (records.has(id)) return records.get(id).event;
   const event = { id, type, item, ...extra, at: Date.now(), day: dateKey() };
@@ -107,9 +134,11 @@ export function getStats() {
     latest = new Map();
   let answers = 0,
     correct = 0,
+    takeSeconds = 0,
     minutes = 0;
   for (const event of list) {
-    days.add(event.day);
+    if (event.type !== 'bookmark') days.add(event.day);
+    if (event.type === 'take') takeSeconds += event.seconds;
     if (event.type === 'lesson') done.add(event.item);
     if (event.type === 'answer') {
       answers++;
@@ -131,7 +160,7 @@ export function getStats() {
     days,
     answers,
     correct,
-    minutes,
+    minutes: minutes + Math.floor(takeSeconds / 60),
     streak,
     accuracy: answers ? Math.round((correct / answers) * 100) : null,
     mistakes: new Set([...latest].filter(([, right]) => !right).map(([id]) => id)),
@@ -182,6 +211,7 @@ async function useIdentity(user, mergeGuest) {
   const id = user?.uuid || user?.id || user?.username;
   if (typeof id !== 'string' || !id)
     throw new Error('The account service returned an incomplete profile.');
+  if (accountKey() !== id) window.dispatchEvent(new Event('offbeat-before-identity'));
   const oldGuest = !account && mergeGuest ? [...records.values()] : [];
   account = { id, name: user.username || 'Studio member' };
   identityVerified = true;
@@ -204,6 +234,7 @@ export async function connect() {
   if (revision === authRevision) await useIdentity(user, true);
 }
 export function disconnect() {
+  window.dispatchEvent(new Event('offbeat-before-identity'));
   authRevision++;
   if (window.puter?.auth?.isSignedIn()) window.puter.auth.signOut();
   remove(hintKey);

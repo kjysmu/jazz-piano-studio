@@ -1,0 +1,225 @@
+import { audioGraph } from './audio.js';
+import { bandPlan } from './band-arrangements.js';
+
+const noiseBuffers = new WeakMap();
+function noise(context) {
+  if (!noiseBuffers.has(context)) {
+    const buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+    const samples = buffer.getChannelData(0);
+    let seed = 27181;
+    for (let n = 0; n < samples.length; n++) {
+      seed = (seed * 16807) % 2147483647;
+      samples[n] = seed / 1073741824 - 1;
+    }
+    noiseBuffers.set(context, buffer);
+  }
+  return noiseBuffers.get(context);
+}
+const percussion = {
+  kick: ['sine', 112, 40, 0.13, 0.39],
+  rim: ['triangle', 1280, 620, 0.048, 0.11],
+  count: ['triangle', 1190, 850, 0.04, 0.16],
+  snare: ['bandpass', 2100, 0, 0.115, 0.24],
+  hat: ['highpass', 6800, 0, 0.072, 0.16],
+  ride: ['highpass', 4100, 0, 0.26, 0.14],
+};
+function sound(ac, bus, e, at, beat) {
+  const amp = ac.createGain();
+  let node, filter, stopAt;
+  if (e.type === 'bass') {
+    const hz = 440 * 2 ** ((e.note - 69) / 12),
+      duration = Math.min(2, e.length * beat);
+    node = ac.createOscillator();
+    node.type = 'triangle';
+    node.frequency.value = hz;
+    filter = ac.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(hz * 9, at);
+    filter.frequency.exponentialRampToValueAtTime(hz * 2.2, at + duration);
+    amp.gain.setValueAtTime(0.0001, at);
+    amp.gain.exponentialRampToValueAtTime(0.49 * e.level, at + 0.012);
+    amp.gain.exponentialRampToValueAtTime(0.12 * e.level, at + Math.max(0.02, duration - 0.032));
+    amp.gain.exponentialRampToValueAtTime(0.0001, at + duration + 0.015);
+    stopAt = at + duration + 0.023;
+  } else {
+    const [type, freq, end, duration, volume] = percussion[e.type];
+    if (end) {
+      node = ac.createOscillator();
+      node.type = type;
+      node.frequency.setValueAtTime(freq, at);
+      node.frequency.exponentialRampToValueAtTime(end, at + duration);
+    } else {
+      node = ac.createBufferSource();
+      node.buffer = noise(ac);
+      filter = ac.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = freq;
+      filter.Q.value = e.type === 'snare' ? 0.8 : 0.5;
+    }
+    amp.gain.setValueAtTime(0.0001, at);
+    amp.gain.exponentialRampToValueAtTime(volume * e.level, at + 0.002);
+    amp.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    stopAt = at + duration + 0.008;
+  }
+  if (filter) {
+    node.connect(filter);
+    filter.connect(amp);
+  } else node.connect(amp);
+  amp.connect(bus);
+  node.onended = () => {
+    node.disconnect();
+    filter?.disconnect();
+    amp.disconnect();
+  };
+  node.start(at);
+  node.stop(stopAt);
+}
+
+export async function readyAudio() {
+  const graph = audioGraph();
+  if (graph.context.state !== 'running') await graph.context.resume();
+  return graph;
+}
+// The look-ahead scheduler uses the same audio clock as the piano. UI updates may arrive later.
+export function playBand(graph, chart, range, bpm, choruses, { onPosition, onFinish }) {
+  const { context: ac, output } = graph,
+    beat = 60 / bpm,
+    plan = bandPlan(chart, range, choruses);
+  const bus = ac.createGain();
+  bus.gain.value = 0.82;
+  bus.connect(output);
+  const downbeat = ac.currentTime + 0.09 + chart.meter * beat;
+  let index = 0,
+    lastTick,
+    closed = false,
+    timer;
+  const position = () => Math.min(plan.beats, (ac.currentTime - downbeat) / beat);
+  function stop() {
+    if (closed) return;
+    closed = true;
+    clearInterval(timer);
+    bus.gain.cancelScheduledValues(ac.currentTime);
+    bus.gain.setTargetAtTime(0.0001, ac.currentTime, 0.006);
+    setTimeout(() => bus.disconnect(), 55);
+  }
+  function tick() {
+    if (closed) return;
+    const now = position();
+    while (
+      index < plan.items.length &&
+      downbeat + plan.items[index].beat * beat < ac.currentTime + 0.16
+    ) {
+      const e = plan.items[index++],
+        at = downbeat + e.beat * beat;
+      if (at >= ac.currentTime - 0.025) sound(ac, bus, e, Math.max(ac.currentTime, at), beat);
+    }
+    const quant = Math.max(-chart.meter, Math.floor(now * 2) / 2);
+    if (quant !== lastTick) {
+      lastTick = quant;
+      onPosition(quant);
+    }
+    if (now >= plan.beats) {
+      stop();
+      onFinish();
+    }
+  }
+  timer = setInterval(tick, 28);
+  tick();
+  return { stop, position, beats: plan.beats, seconds: () => Math.max(0, position() * beat) };
+}
+
+export const canRecord = () =>
+  typeof window.MediaRecorder === 'function' &&
+  Boolean(window.AudioContext || window.webkitAudioContext);
+export const canUseMic = () => Boolean(navigator.mediaDevices?.getUserMedia);
+export function microphone() {
+  return navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    video: false,
+  });
+}
+export const releaseStream = (stream) => stream?.getTracks().forEach((track) => track.stop());
+
+async function finalizeAudio(blob, milliseconds) {
+  if (blob.type.includes('webm')) {
+    // Chromium omits WebM duration, which leaves the player and exported file without a seekable end.
+    try {
+      await import('./vendor/fix-webm-duration/fix-webm-duration.js');
+      return await window.ysFixWebmDuration(blob, milliseconds, { logger: false });
+    } catch {
+      return blob;
+    }
+  }
+  return blob;
+}
+
+export function startCapture({ context, output }, micStream) {
+  const destination = context.createMediaStreamDestination();
+  let source,
+    recorder,
+    startedAt,
+    stoppedAt,
+    settled = false;
+  const chunks = [];
+  let resolve, reject;
+  const finished = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  // A device can fail before the player reaches Stop.
+  finished.catch(() => {});
+  function cleanup() {
+    try {
+      output.disconnect(destination);
+    } catch {}
+    source?.disconnect();
+    releaseStream(micStream);
+    releaseStream(destination.stream);
+  }
+  try {
+    output.connect(destination);
+    if (micStream) {
+      source = context.createMediaStreamSource(micStream);
+      source.connect(destination);
+    }
+    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) =>
+      MediaRecorder.isTypeSupported?.(t),
+    );
+    recorder = new MediaRecorder(destination.stream, type ? { mimeType: type } : undefined);
+    recorder.ondataavailable = ({ data }) => {
+      if (data?.size) chunks.push(data);
+    };
+    recorder.onerror = () => {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        reject(new Error('The audio recording was interrupted.'));
+      }
+    };
+    recorder.onstop = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      const blob = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || 'audio/webm' });
+      if (blob.size)
+        resolve(finalizeAudio(blob, ((stoppedAt ?? context.currentTime) - startedAt) * 1000));
+      else reject(new Error('The browser returned an empty recording.'));
+    };
+    startedAt = context.currentTime;
+    recorder.start(400);
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+  return {
+    stop() {
+      if (recorder.state !== 'inactive') {
+        stoppedAt = context.currentTime;
+        recorder.stop();
+      }
+      // Release any physical input as soon as the user finishes the take.
+      releaseStream(micStream);
+      return finished;
+    },
+  };
+}
