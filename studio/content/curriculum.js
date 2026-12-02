@@ -6,6 +6,10 @@ import { workshopPerformance, workshopPerformanceSources } from './workshop-rhyt
 import { workshopLanguage, workshopLanguageSources } from './workshop-voicings-improvisation.js';
 import { sessionTechnique, sessionTechniqueSources } from './session-technique.js';
 import { sessionBandstand, sessionBandstandSources } from './session-bandstand.js';
+import { masterHarmony, masterHarmonySources } from './master-harmony.js';
+import { masterTime, masterTimeSources } from './master-time.js';
+import { masterLanguage, masterLanguageSources } from './master-language.js';
+import { bandComparisons } from './band-comparisons.js';
 import { setSwing } from './set-swing.js';
 import { setLyrical } from './set-lyrical.js';
 import { setGrooves } from './set-grooves.js';
@@ -46,7 +50,7 @@ export const sources = [
   { id: "miles-modal", type: "web", title: "Kind of Blue", author: "Miles Davis Official Site", detail: "Listen to So What and follow the shift in tonal center during the chorus.", url: "https://www.milesdavis.com/albums/kind-of-blue/" },
   { id: "jazz-elements", type: "web", title: "The Elements of Jazz", author: "Jazz in America · Herbie Hancock Institute of Jazz", detail: "The student handout defines a chorus, head, vamp and common song forms and discusses musical conversation.", url: "https://www.jazzinamerica.org/pdf/11/handout2.pdf" },
   ...workshopTheorySources, ...workshopPerformanceSources, ...workshopLanguageSources, ...sessionTechniqueSources, ...sessionBandstandSources,
-  avalonSource, billBaileySource
+  avalonSource, billBaileySource, ...masterHarmonySources, ...masterTimeSources, ...masterLanguageSources
 ];
 
 const curriculum = [
@@ -676,18 +680,25 @@ for (const lesson of curriculum) {
   if (printedKeys[lesson.id]) lesson.example.key = printedKeys[lesson.id];
   if (bassAndVoicing.has(lesson.id)) Object.assign(lesson.example, {staff:'grand',bassNotes:1});
 }
-const additionalStudies = [...advancedHarmonyStudies, ...advancedPerformanceStudies];
-const workshops = [...workshopTheory, ...workshopPerformance, ...workshopLanguage];
-const sessionStudies = [...sessionTechnique,...sessionBandstand];
-const setRepertoire = [...setSwing, ...setLyrical, ...setGrooves, avalonLesson, billBaileyLesson];
-export const lessons = tracks.flatMap(track => [
-  ...curriculum.filter(l => l.track === track.id),
-  ...additionalStudies.filter(l => l.track === track.id).map(l=>({...l,extended:true})),
-  ...workshops.filter(l => l.track === track.id).map(l=>({...l,extended:true,workshop:true})),
-  ...sessionStudies.filter(l=>l.track===track.id).map(l=>({...l,extended:true,session:true})),
-  ...setRepertoire.filter(l => l.track === track.id).map(l => ({...l, extended: true, setTune: true}))
-]).map(({ reading, ...lesson }) => ({
-  ...lesson,
-  sources: Object.keys(reading),
-  readings: reading
-}));
+const collections = [
+  { id: 'core', title: 'Core studies', items: curriculum },
+  { id: 'further', title: 'Further studies', items: [...advancedHarmonyStudies, ...advancedPerformanceStudies] },
+  { id: 'workshops', title: 'Workshops', items: [...workshopTheory, ...workshopPerformance, ...workshopLanguage], flags: { workshop: true } },
+  { id: 'sessions', title: 'Session studies', items: [...sessionTechnique, ...sessionBandstand], flags: { session: true } },
+  { id: 'bandstand', title: 'Set repertoire', items: [...setSwing, ...setLyrical, ...setGrooves, avalonLesson, billBaileyLesson], flags: { setTune: true } },
+  { id: 'advanced', title: 'Advanced piano studies', items: [...masterHarmony, ...masterTime, ...masterLanguage] },
+];
+export const collectionTitles = Object.fromEntries(collections.map(({ id, title }) => [id, title]));
+export const lessons = tracks.flatMap(track =>
+  collections.flatMap(({ id, items, flags }) =>
+    items.filter(lesson => lesson.track === track.id).map(({ reading, ...lesson }) => ({
+      ...lesson,
+      collection: id,
+      ...(id === 'core' ? {} : { extended: true }),
+      ...flags,
+      ...(bandComparisons[lesson.id] ? { comparisons: bandComparisons[lesson.id] } : {}),
+      sources: Object.keys(reading),
+      readings: reading,
+    }))
+  )
+);

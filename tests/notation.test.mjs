@@ -72,6 +72,15 @@ test('every quiz and every notated answer has a playable score with correspondin
       assert.equal(q.score, q.audio, q.id);
       assert.equal(view.earTest, true, q.id);
     }
+    if (q.alternateScore) {
+      verifyEngraving(q.alternateScore, q.id + ' take B', 308);
+      assert.equal(q.score.bpm, q.alternateScore.bpm);
+      assert.equal(q.score.meter, q.alternateScore.meter);
+      const audible = (s) => s.events.map((e) => [e.notes, ticks(e.beats)]);
+      const length = (s) => s.events.reduce((sum, e) => sum + e.beats, 0);
+      assert.equal(ticks(length(q.score)), ticks(length(q.alternateScore)), q.id);
+      assert.notDeepEqual(audible(q.score), audible(q.alternateScore), q.id);
+    }
     if (q.choiceScores) {
       assert.equal(q.choiceScores.length, q.choices.length, q.id);
       for (const [i, option] of q.choiceScores.entries())

@@ -1,15 +1,9 @@
-import { lessons, tracks } from './content/curriculum.js';
+import { collectionTitles, lessons, tracks } from './content/curriculum.js';
 import { getChart } from './band-arrangements.js';
 import { savedLessons } from './progress.js';
 import { esc, icon, pageHead, link, plural } from './ui.js';
 
-const labels = {
-  core: 'Core studies',
-  further: 'Further studies',
-  workshops: 'Workshops',
-  sessions: 'Session studies',
-  bandstand: 'Bandstand tunes',
-};
+const labels = { ...collectionTitles, bandstand: 'Bandstand tunes' };
 const normalize = (str) =>
   str
     .toLowerCase()
@@ -24,15 +18,7 @@ const index = lessons.map((l) => ({
   lesson: l,
   track: trackNames.get(l.track),
   band: Boolean(getChart(l.id)),
-  collection: l.setTune
-    ? 'bandstand'
-    : l.session
-      ? 'sessions'
-      : l.workshop
-        ? 'workshops'
-        : l.extended
-          ? 'further'
-          : 'core',
+  collection: l.collection,
   title: normalize(l.title),
   text: normalize(
     [l.title, l.summary, l.example.title, trackNames.get(l.track), ...l.explanation, ...l.steps].join(
@@ -51,6 +37,10 @@ export function catalogPage(route) {
   const collection = Object.hasOwn(labels, area) ? area : params.get('collection');
   shown = pageSize;
   return `${pageHead('Lesson catalog', 'Find a playable score by topic, learning path, or collection.', link('paths', 'Learning paths', 'button secondary', 'paths'))}
+    <section id="advanced-intro" class="panel advanced-intro" ${collection === 'advanced' ? '' : 'hidden'}>
+      <div><h2>Advanced piano studies</h2><p>Read both hands, loop a phrase, and listen for the difference between two takes.</p></div>
+      <a href="#/quiz/advanced" data-open-quiz="advanced" class="button secondary">${icon('quiz', 16)} Take an advanced quiz</a>
+    </section>
     <div class="filter-bar catalog-filters"><label class="search-field">${icon('search', 17)}<input id="catalog-search" type="search" aria-label="Search lessons" value="${esc(params.get('q') || '')}" placeholder="Search lessons, styles, or techniques"></label>
     <select id="catalog-track" aria-label="Filter learning path">${option('', 'All paths', params.get('track'))}${tracks.map((t) => option(t.id, t.title, params.get('track'))).join('')}</select>
     <select id="catalog-collection" aria-label="Filter lesson collection">${option('', 'All collections', collection)}${Object.entries(
@@ -112,6 +102,7 @@ export function updateCatalog(share = false) {
   const track = document.getElementById('catalog-track').value;
   const collection = document.getElementById('catalog-collection').value;
   const onlySaved = document.getElementById('catalog-saved').checked;
+  document.getElementById('advanced-intro').hidden = collection !== 'advanced';
   matches = searchLessons(term, track, collection, onlySaved ? savedLessons() : undefined);
   shown = pageSize;
   if (share) {

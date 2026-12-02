@@ -4,6 +4,8 @@ import test from 'node:test';
 import { lessons, tracks, sources } from '../studio/content/curriculum.js';
 import { firstEditionQuestions, questions } from '../studio/content/quizzes.js';
 import {
+  advancedQuizIds,
+  advancedQuestions,
   checkInId,
   checkInIds,
   dailyQuestionIds,
@@ -70,7 +72,9 @@ test('each workshop, session study and set tune has a unique lesson address, spe
   const sourceIds = new Set(sources.map((source) => source.id));
   assert.equal(sourceIds.size, sources.length);
   assert.equal(lessonMap.size, lessons.length);
-  for (const lesson of lessons.filter((l) => l.workshop || l.session || l.setTune)) {
+  for (const lesson of lessons.filter(
+    (l) => l.workshop || l.session || l.setTune || l.collection === 'advanced',
+  )) {
     assert.ok(lesson.sources.length && lesson.scoreChecks.length >= 2, lesson.id);
     for (const id of lesson.sources)
       assert.ok(sourceIds.has(id) && lesson.readings[id].trim(), lesson.id + ' ' + id);
@@ -94,6 +98,53 @@ test('every lesson has at least 18 focused questions, written work and listening
     assert.ok(audio.every((q) => q.audio) && written.every((q) => !q.audio));
     assert.equal(audio.length + written.length, pool.length);
   }
+});
+
+test('two-take prompts change the specified passage and stay attached to their lesson', () => {
+  const comparisons = [];
+  for (const l of lessons.filter((l) => l.comparisons)) {
+    const filter = { ...defaultFilter, lesson: l.id, format: 'takes' };
+    assert.deepEqual(parseSet(setMode(filter, 5)), { ...filter, count: 5 });
+    const pool = poolMatching(filter);
+    comparisons.push(...pool);
+    assert.equal(pool.length, l.comparisons.length, l.id);
+    if (l.collection === 'advanced') assert.ok(pool.length >= 2, l.id);
+    for (const c of l.comparisons) {
+      const q = pool.find((q) => q.id.endsWith(':' + c.id));
+      assert.equal(q.choices[q.answer], c.choices[0]);
+      assert.equal(q.score.startBar, c.firstBar);
+      assert.ok(c.lastBar >= c.firstBar && c.firstBar >= 1, q.id);
+      assert.ok(c.changes.length && new Set(c.changes.map((v) => v.at)).size === c.changes.length);
+      for (const change of c.changes) {
+        assert.ok(Number.isInteger(change.at) && q.score.events[change.at], q.id);
+        if (change.hands) assert.ok(change.hands.includes('|'), q.id);
+      }
+    }
+  }
+  assert.equal(comparisons.length, questions.filter((q) => q.alternateScore).length);
+  assert.ok(comparisons.length >= 38);
+});
+
+test('advanced sessions rotate listening, reading and interpretation and draw new material on the next pass', () => {
+  const random = () => 0.271;
+  for (const count of [5, 10, 20, 30]) {
+    const ids = advancedQuizIds(count, new Map(), random);
+    assert.equal(ids.length, count);
+    assert.equal(new Set(ids).size, count);
+    const batch = ids.map((id) => questionById.get(id));
+    assert.ok(batch.every((q) => lessonMap.get(q.lesson).collection === 'advanced' && q.score));
+    assert.ok(new Set(batch.map((q) => q.lesson)).size >= Math.min(count, 6));
+    assert.ok(batch.some((q) => q.alternateScore));
+    assert.ok(batch.some((q) => q.family === 'score-interpret-the-study'));
+    assert.ok(batch.some((q) => q.scoreMode === 'listen' && !q.alternateScore));
+    assert.ok(batch.some((q) => q.scoreMode === 'read' && q.family !== 'score-interpret-the-study'));
+    const seen = new Map(ids.map((id) => [id, { at: 1 }]));
+    assert.ok(advancedQuizIds(count, seen, random).every((id) => !seen.has(id)));
+  }
+  assert.equal(
+    advancedQuestions.length,
+    questions.filter((q) => lessonMap.get(q.lesson)?.collection === 'advanced').length,
+  );
 });
 
 test('the first edition preserves the IDs, choice order and grading of all 480 saved questions', () => {

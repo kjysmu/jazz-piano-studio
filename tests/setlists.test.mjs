@@ -58,6 +58,7 @@ test('every tune quiz mixes its own interpretation, listening and score reading,
     const questions = ids.map((id) => questionById.get(id));
     assert.ok(questions.every((q) => q.lesson === chart.id && q.score));
     assert.equal(questions.filter((q) => q.scoreMode === 'listen').length, 2);
+    assert.equal(questions.filter((q) => q.alternateScore).length, 1);
     const authored = questions.filter((q) => q.family === 'score-interpret-the-study');
     const lesson = lessons.find((l) => l.id === chart.id);
     assert.equal(authored.length, Math.min(4, lesson.scoreChecks.length));

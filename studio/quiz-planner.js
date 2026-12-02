@@ -9,6 +9,16 @@ export const checkInId = 'check-in-v1';
 export const checkInIds = checkInQuestions.map((q) => q.id);
 export const setLengths = [5, 10, 20, 30];
 export const defaultFilter = { track: 'all', lesson: 'all', format: 'all' };
+export const advancedQuestions = questions.filter(
+  (q) => lessonById.get(q.lesson)?.collection === 'advanced',
+);
+const formats = {
+  all: () => true,
+  listening: (q) => Boolean(q.audio),
+  written: (q) => !q.audio,
+  notation: (q) => q.scoreMode === 'read',
+  takes: (q) => Boolean(q.alternateScore),
+};
 
 export function shuffle(items, random = Math.random) {
   const result = [...items];
@@ -29,8 +39,7 @@ export function parseSet(mode) {
   if (track !== 'all' && !trackById.has(track)) return null;
   const topic = lessonById.get(lesson);
   if (lesson !== 'all' && (!topic || (track !== 'all' && topic.track !== track))) return null;
-  if (!['all', 'listening', 'written', 'notation'].includes(format) || !setLengths.includes(count))
-    return null;
+  if (!Object.hasOwn(formats, format) || !setLengths.includes(count)) return null;
   return { track, lesson, format, count };
 }
 export function setMode(filter, count) {
@@ -42,16 +51,12 @@ export function setMode(filter, count) {
   return 'set?' + params;
 }
 export function poolMatching({ track, lesson, format }) {
+  if (!Object.hasOwn(formats, format)) return [];
   return questions.filter(
     (q) =>
       (track === 'all' || q.track === track) &&
       (lesson === 'all' || q.lesson === lesson) &&
-      (format === 'all' ||
-        (format === 'notation'
-          ? q.scoreMode === 'read'
-          : format === 'listening'
-            ? Boolean(q.audio)
-            : !q.audio)),
+      formats[format](q),
   );
 }
 export function latestAnswers(events) {
@@ -104,10 +109,17 @@ export function tuneQuizIds(id, history, random = Math.random) {
   const interpretation = (q) => q.family === 'score-interpret-the-study';
   const draw = (items, length) => practiceQuestions(items, length, history, false, random);
   const music = draw(pool.filter(interpretation), 4);
-  const ear = draw(
-    pool.filter((q) => q.scoreMode === 'listen'),
-    2,
+  const comparison = draw(
+    pool.filter((q) => q.alternateScore),
+    1,
   );
+  const ear = [
+    ...comparison,
+    ...draw(
+      pool.filter((q) => q.scoreMode === 'listen' && !q.alternateScore),
+      2 - comparison.length,
+    ),
+  ];
   const notes = draw(
     pool.filter((q) => q.scoreMode === 'read' && !interpretation(q)),
     8 - music.length - ear.length,
@@ -122,6 +134,33 @@ export function tuneQuizIds(id, history, random = Math.random) {
     ...music,
     ...notes,
   ].filter(Boolean);
+}
+
+// Rotate four kinds of work so a short advanced set includes an actual musical decision and both kinds of listening.
+export function advancedQuizIds(count, history, random = Math.random) {
+  const queues = [
+    (q) => q.family === 'score-interpret-the-study',
+    (q) => q.alternateScore,
+    (q) => q.scoreMode === 'read' && q.family !== 'score-interpret-the-study',
+    (q) => q.scoreMode === 'listen' && !q.alternateScore,
+  ].map((matches) => practiceQuestions(advancedQuestions.filter(matches), count, history, true, random));
+  const ids = [],
+    lessonUses = new Map();
+  const timesUsed = (id) => lessonUses.get(questionById.get(id).lesson) || 0;
+  while (ids.length < count && queues.some((queue) => queue.length)) {
+    for (const queue of queues) {
+      if (!queue.length || ids.length === count) continue;
+      const seen = history.has(queue[0]);
+      let best = 0;
+      for (let i = 1; i < queue.length && history.has(queue[i]) === seen; i++) {
+        if (timesUsed(queue[i]) < timesUsed(queue[best])) best = i;
+      }
+      const [id] = queue.splice(best, 1);
+      lessonUses.set(questionById.get(id).lesson, timesUsed(id) + 1);
+      ids.push(id);
+    }
+  }
+  return ids;
 }
 
 function dailyEdition(pool, day) {
@@ -239,6 +278,18 @@ export function recommendPractice(run, completedLessons) {
             : target === next
               ? 'Open next lesson'
               : 'Open remaining lesson',
+      };
+  }
+  if (run.mode === 'advanced' || run.mode === 'takes') {
+    const studied = run.ids.map((id) => lessonById.get(questionById.get(id)?.lesson)).filter(Boolean);
+    const target = studied.find((lesson) => !completedLessons.has(lesson.id)) || studied[0];
+    if (target)
+      return {
+        title: target.title,
+        reason: 'You answered every question correctly.',
+        detail: target.check,
+        route: 'lesson/' + target.id,
+        action: 'Play the full study',
       };
   }
   return {

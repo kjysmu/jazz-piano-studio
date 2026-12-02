@@ -8,6 +8,7 @@
 
 import { makeQuestion } from './study-question.js';
 import { scoreQuestions } from './score-questions.js';
+import { comparisonQuestions } from './compare-takes.js';
 import { checkInQuestions } from './check-in.js';
 import { foundationsHarmony } from './foundations-harmony.js';
 import { voicingsImprovisation } from './voicings-improvisation.js';
@@ -635,4 +636,4 @@ for (const [index,form] of forms.entries()) {
 // Old daily sets can be reconstructed from their original question order.
 export const firstEditionQuestions = questions.slice();
 questions.push(...checkInQuestions, ...foundationsHarmony, ...voicingsImprovisation, ...rhythmRepertoire);
-questions.push(...scoreQuestions);
+questions.push(...scoreQuestions, ...comparisonQuestions);

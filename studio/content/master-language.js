@@ -1,0 +1,311 @@
+import { example, hit } from './score-study.js';
+import { chartQuestion, section } from './set-chart.js';
+
+export const masterLanguageSources = [
+  { id: 'ml-pitch-inversion', type: 'web', title: 'Analyzing atonal music', author: 'Open Music Theory',
+    detail: 'The Inversion subsection of Common operations compares note-to-note intervals and distances from a fixed pitch.',
+    url: 'https://openmusictheory.github.io/atonal.html' },
+  { id: 'ml-enclosure-demo', type: 'web', title: 'How to Unlock Bebop Language', author: 'Chad Lefkowitz-Brown with Brent Vaartstra · Learn Jazz Standards',
+    detail: 'Episode 93 includes a played example of approaching the third of F7 from above and below. The accompanying transcript identifies the target and the neighboring pitches.',
+    url: 'https://www.learnjazzstandards.com/ljs-podcast/play-better-jazz-solos/ljs-93-unlock-bebop-language-feat-chad-lefkowitz-brown/' },
+  { id: 'ml-octave-canon', type: 'web', title: 'Composing Canons', author: 'Justin Henry Rubin · University of Minnesota',
+    detail: 'Chapter 5, section A. Follow the arrival of the second voice in an octave canon and listen to Track 7.',
+    url: 'https://open.lib.umn.edu/musiccomposition/chapter/composing-canons/' },
+  { id: 'ml-four-note-shapes', type: 'web', title: 'Inside Improvisation · Melodic Structures', author: 'Jerry Bergonzi',
+    detail: 'The author introduces four-note groupings and permutations in Volume 1 and lists his demonstrations of melodic shapes.',
+    url: 'https://www.jerrybergonzi.net/instructional-content' },
+  { id: 'ml-compound-melody', type: 'web', title: 'A Taxonomy of Orchestral Grouping Effects Derived from Principles of Auditory Perception', author: 'Stephen McAdams, Meghan Goodchild and Kit Soden · Music Theory Online',
+    detail: 'Read Sequential Grouping, paragraphs 5.1–5.2, on hearing separate melodic strands when a single instrument alternates registers.',
+    url: 'https://mtosmt.org/issues/mto.22.28.3/mto.22.28.3.mcadams.html' },
+  { id: 'ml-ground-bass', type: 'web', title: 'Composing a Basso Ostinato', author: 'Justin Henry Rubin · University of Minnesota',
+    detail: 'The opening worked example and Track 1 demonstrate changing texture and melodic activity over several statements of a bass line.',
+    url: 'https://open.lib.umn.edu/musiccomposition/chapter/composing-a-basso-ostinato/' },
+];
+
+function line(label, ...notes) {
+  return notes.map(([beats, hands], i) => hit(i === 0 ? label : '', beats, hands));
+}
+
+function score(title, description, bpm, key, sections, measures) {
+  return example(title, description, bpm, measures.flat(), { key, meter: '4/4', staff: 'grand', sections });
+}
+
+export const masterLanguage = [
+  {
+    id: 'master-chromatic-mirror', track: 'improvisation', title: 'Invert a chromatic subject around one pitch', minutes: 25,
+    summary: 'Keep E4 fixed and answer each melodic leap with the same number of semitones in the other direction. Fit the resulting notes into a second harmony.',
+    explanation: [
+      'Play the upper staff in bar 1. E4 is the hinge of the phrase. G4 sits three semitones above it, F♯4 two above it, and A4 five above it. Turn each distance downward around the same E4 and you get C♯4, D4 and B3. The exact answer in bar 2 keeps the quarter, two eighths and half note. C♯ also supplies the major third of the new A13 chord.',
+      'Bars 3–4 give you a harder pair. F4, C4 and D4 reflect to D♯4, G♯4 and F♯4 around E4. In bar 5 the right hand fits the first three notes of the opening and the first three notes of its answer into a single bar. The left hand changes harmony exactly where the answer begins. Give each E4 the same clear attack so a listener can recognize the pivot.',
+      'Bar 7 brings back the four pitches of bar 4 with a shorter opening rhythm. The descending end of bar 8 lands on E4. At the piano, sing the next reflected pitch while holding the axis in memory, then check its distance on the keyboard.',
+    ],
+    example: score('Mirror at E', 'Follow the upper melody through each pair. On the second pass play the harmony quietly enough to hear the repeated E4.', 84, 'Em', [
+      section('Two statements and their mirrors', 1, 4), section('Combine the fragments and cadence', 5, 8),
+    ], [
+      line('Dm9', [1, 'D3 C4 | E4'], [.5, '| G4'], [.5, '| F#4'], [2, 'F3 C4 | A4']),
+      line('A13', [1, 'A2 G3 | E4'], [.5, '| C#4'], [.5, '| D4'], [2, 'C#3 G3 | B3']),
+      line('Cmaj9', [1, 'C3 B3 | E4'], [.5, '| F4'], [.5, '| C4'], [2, 'E3 B3 | D4']),
+      line('B7', [1, 'B2 A3 | E4'], [.5, '| D#4'], [.5, '| G#4'], [2, 'D#3 A3 | F#4']),
+      [...line('Dm9', [1, 'D3 C4 | E4'], [.5, '| G4'], [.5, '| F#4']),
+        ...line('A7', [1, 'A2 G3 | E4'], [.5, '| C#4'], [.5, '| D4'])],
+      line('Cmaj9', [1, 'C3 B3 | G4'], [.5, '| E4'], [.5, '| C4'], [2, 'E3 B3 | D4']),
+      line('B7', [.5, 'B2 A3 | E4'], [.5, '| D#4'], [1, '| G#4'], [2, 'D#3 A3 | F#4']),
+      line('Em9', [1, 'E3 D4 | B4'], [1, '| G4'], [.5, '| F#4'], [1.5, 'G3 B3 | E4']),
+    ]),
+    steps: [
+      'Play E4 once. Sing the three remaining notes of bar 1, then sing their partners in bar 2 before adding the bass.',
+      'Loop bars 3–4 slowly. Check each pair of reflected notes against E4 in semitones and then play the pair without looking down.',
+      'Move the first two bars to an axis of F4. Start both phrases there and keep their original rhythm. Once both phrases are secure, add left-hand chords a semitone above the printed ones.',
+    ],
+    check: 'Play both written pairs at 84 BPM, then reproduce the first pair around F4 without hearing a model. Land on C4 at the end of the new answer.',
+    reading: { 'ml-pitch-inversion': 'Common operations, Inversion, including the fixed-pitch axis example', santisi: 'Chapter 16, Creating a Modal Melody, p. 73' },
+    scoreChecks: [
+      chartQuestion('Why does the answer to A4 end on B3 in the second bar?', ['Each lies five semitones from E4, on opposite sides', 'B3 is an octave below A4', 'The answer copies the same scale degree of D minor', 'The entire subject moves down a perfect fifth'], 'E4 to A4 spans five semitones upward. Five semitones downward from E4 reaches B3.', 1, 2),
+      chartQuestion('What does the F4 near the start of bar 3 become in its mirror?', ['D♯4, one semitone below E4', 'D4, one whole step below E4', 'G4, one minor third above E4', 'F♯4, one whole step above E4'], 'F4 sits one semitone above the axis. D♯4 lies one below it and supplies the major third of B7.', 3, 4),
+      chartQuestion('Where does the answer enter when the two fragments share bar 5?', ['On beat 3 with E4 over A7', 'On beat 2 with G4 over A7', 'On the and of 3 with C♯4 over Dm9', 'On beat 4 with D4 over A7'], 'Each three-note fragment fills two beats. The second E4 and the change to A7 fall together on beat 3.', 5),
+      chartQuestion('What changes when the pitches from bar 4 return in bar 7?', ['D♯ comes earlier and G♯ gets a quarter note', 'D♯ moves down a semitone and the durations stay the same', 'The last two pitches exchange places', 'The left hand holds one four-beat tonic chord'], 'In bar 7 E and D♯ are eighths, so G♯ begins on beat 2 and lasts a quarter. F♯ still occupies beats 3 and 4.', 7),
+    ],
+    comparisons: [
+      { id: 'wider-first-reflection', firstBar: 2, lastBar: 2, prompt: 'How does Take B change the first downward leap of the answer?',
+        changes: [{ at: 1, hands: '| C4' }, { at: 2, hands: '| C#4' }],
+        choices: ['It widens the fall from a minor third to a major third', 'It turns the opening fall into a rising third', 'It moves the opening E up an octave', 'It makes the first two notes a repeated pitch'],
+        explanation: 'A goes E4–C♯4–D4. B goes E4–C4–C♯4. The first downward leap grows from three semitones to four.' },
+      { id: 'late-axis-arrival', firstBar: 8, lastBar: 8, prompt: 'Count the closing bar. Where does Take B place the final E?',
+        changes: [{ at: 2, beats: 1.5 }, { at: 3, beats: .5 }],
+        choices: ['On the and of 4, a beat later than in A', 'On beat 3, an eighth earlier than in A', 'On beat 4, twice in quick succession', 'On the next downbeat after a full beat of silence'],
+        explanation: 'B holds F♯ through beat 4. The final E has only the last eighth of the bar, whereas in A it enters on the and of 3.' },
+    ],
+  },
+  {
+    id: 'master-delayed-enclosures', track: 'improvisation', title: 'Carry a bebop enclosure across the chord change', minutes: 25,
+    summary: 'Place the dominant third just after its chord arrives, then bring the next tonic third in squarely on the downbeat. Hear the different pull of each landing.',
+    explanation: [
+      'At the end of bar 1, sing C5 and continue across the barline with A♯4–B4. The new bass arrives on G under A♯, the lower chromatic neighbor of B. The right hand reaches the third of G7 on the and of 1. Practice with the left hand alone at the downbeat until you can feel how long the melody keeps the harmony in suspense.',
+      'The second enclosure has a different appointment. F5 and D♯5 divide beat 4 of bar 2, then E5 lands with the C bass in bar 3. Bars 5–7 run the same experiment in F major. The long notes to aim for are E5, the third of C7, and A4, the third of Fmaj9. The change of register before the last A lets the second cadence sound like an answer.',
+    ],
+    example: score('Two kinds of arrival', 'Count the opening eighth of each dominant bar aloud. Let the next melody note settle into the sound of its new bass.', 112, 'C', [
+      section('Into the thirds of G7 and Cmaj7', 1, 4), section('Carry the idea into F', 5, 8),
+    ], [
+      line('Dm7', [.5, 'D3 C4 | F4'], [.5, '| A4'], [.5, '| C5'], [.5, '| E5'], [.5, 'F3 C4 | D5'], [.5, '| F5'], [.5, '| E5'], [.5, '| C5']),
+      line('G7', [.5, 'G2 F3 | A#4'], [1, '| B4'], [.5, '| D5'], [.5, 'B2 F3 | F5'], [.5, '| A5'], [.5, '| F5'], [.5, '| D#5']),
+      line('Cmaj7', [1.5, 'C3 B3 | E5'], [.5, '| G5'], [1, 'E3 B3 | B4'], [.5, '| C5'], [.5, '| G4']),
+      line('C6', [1, 'C3 A3 | A4'], [.5, '| G4'], [.5, '| E4'], [1, 'E3 G3 | D4'], [1, '|']),
+      line('Gm7', [.5, 'G2 F3 | Bb4'], [.5, '| D5'], [.5, '| F5'], [.5, '| A5'], [.5, 'Bb2 F3 | G5'], [.5, '| F5'], [.5, '| D5'], [.5, '| F5']),
+      line('C7', [.5, 'C3 Bb3 | D#5'], [1, '| E5'], [.5, '| G5'], [.5, 'E3 Bb3 | Bb5'], [.5, '| G5'], [.5, '| Bb4'], [.5, '| G#4']),
+      line('Fmaj9', [2, 'F3 E4 | A4'], [1, 'A3 E4 | C5'], [.5, '| E5'], [.5, '| D5']),
+      line('F6', [.5, 'F3 A3 | G4'], [.5, '| A4'], [1, '| C5'], [1.5, 'F3 D4 | F4'], [.5, '|']),
+    ]),
+    steps: [
+      'Loop bars 1–3. Clap the downbeats while singing only B4 and E5 at their written entrances. Add the neighboring eighths on the next pass.',
+      'Play the two left-hand downbeats in bars 6–7, then sing D♯–E and B♭–G♯–A over them. Keep the leap down into the second enclosure.',
+      'Invent two bars into B♭ major. Approach the third of F7 on the and of 1 from above and below, then enclose the third of B♭maj7 for the following downbeat.',
+    ],
+    check: 'At 112 BPM place both dominant thirds on the and of 1 and both tonic thirds on beat 1. Play the B♭ version and sing the two arrival notes, A and D, in time.',
+    reading: { 'ml-enclosure-demo': 'Episode 93, the played F7 demonstration and the discussion of enclosing its third', santisi: 'Chapter 13, Approach Notes, p. 52, and Delayed Resolution, p. 54', 'levine-theory': 'Chapter 6, From Scales to Music, beginning p. 113' },
+    scoreChecks: [
+      chartQuestion('Which three-note path straddles the first chord change, and when does it reach its target?', ['C5–A♯4–B4, reaching B on the and of 1', 'C5–B4–A♯4, reaching A♯ on beat 2', 'F5–D♯5–E5, reaching E on the and of 1', 'D5–C5–B4, reaching B on beat 1'], 'C is the last eighth over Dm7. The G bass enters under A♯, and B follows one eighth later.', 1, 2),
+      chartQuestion('What makes the arrival in bar 3 metrically different from the B in bar 2?', ['E5 and its tonic bass enter together on beat 1', 'E5 arrives an eighth ahead of the bass', 'E5 is tied over from G7', 'The pianist leaves the whole first beat empty'], 'F5 and D♯5 finish their enclosure before the barline. E5 arrives together with C3 on the new downbeat.', 2, 3),
+      chartQuestion('How does the same delayed-third idea fit the change to C7?', ['F5 finishes bar 5, D♯5 starts bar 6, then E5 enters', 'F5 finishes bar 5, E5 starts bar 6, then D♯5 enters', 'A5 holds across both bars as the bass moves', 'D♯5 finishes bar 5 and F5 repeats throughout beat 1'], 'The C bass sounds while D♯ is still pointing toward the major third. E5 arrives on the second eighth.', 5, 6),
+      chartQuestion('Which note at the start of bar 7 completes the lower-register enclosure?', ['A4, the major third above F', 'C5, the fifth above F', 'E5, the major seventh above F', 'B♭4, the fourth above F'], 'B♭4–G♯4 surround A4 from opposite sides. The new F bass makes the interval a major third by pitch class.', 6, 7),
+    ],
+    comparisons: [
+      { id: 'dominant-third-on-two', firstBar: 2, lastBar: 2, prompt: 'Tap the pulse in the G7 bar. How does the major third enter in Take B?',
+        changes: [{ at: 0, beats: 1 }, { at: 1, beats: .5 }],
+        choices: ['B waits until beat 2 because its chromatic approach lasts a quarter', 'B enters on beat 1 with the bass', 'B is repeated on both eighths of beat 1', 'B jumps up an octave while keeping its original entrance'],
+        explanation: 'A reaches B on the and of 1. B lengthens A♯ and shortens B by the same eighth, leaving the following D in place.' },
+      { id: 'anticipate-tonic-third', firstBar: 6, lastBar: 7, prompt: 'Listen to the last two eighths before the F chord. What does Take B do with the approaching line?',
+        changes: [{ at: 5, hands: '| A4' }, { at: 6, hands: '| A4' }],
+        choices: ['It repeats the coming tonic third before the F bass arrives', 'It widens the enclosure to a whole step on both sides', 'It takes the approach figure an octave higher', 'It holds the C bass across the first two beats of F'],
+        explanation: 'In A, B♭ and G♯ surround the arriving A. B plays A4 on both of those eighths and strikes it again on the F downbeat.' },
+    ],
+  },
+  {
+    id: 'master-one-bar-canon', track: 'repertoire', title: 'Play a one-bar canon in two hands', minutes: 27,
+    summary: 'Play a melody while the other hand recalls its previous bar an octave below. Carry the rests and offbeats into the answer, then release the pattern for a cadence.',
+    explanation: [
+      'The right hand opens alone with F4–A4–C5. Its eighth rest on the and of 2 separates A from C. In bar 2 the left hand copies every pitch an octave lower and keeps that rest. Meanwhile the upper voice begins with a quarter rest and slips in on beat 2. Learn the timing of each strand by singing one part while playing the other.',
+      'The one-bar delay continues through bar 7. The right-hand B natural on the and of 2 in bar 3 returns as a lower B natural in bar 4, under the upper E♭. You can follow an accidental by ear across the barline even when the two parts suggest a different color together. In bar 8 the echo gives way to an F6 cadence. Play its final rest in time before repeating.',
+    ],
+    example: score('One bar behind', 'Follow the upper voice for one bar, then switch your ear to the lower register and find its exact echo.', 92, 'F', [
+      section('First statement and the following voice', 1, 4), section('Follow the echoes into the cadence', 5, 8),
+    ], [
+      line('', [1, '| F4'], [.5, '| A4'], [.5, '|'], [1, '| C5'], [1, '|']),
+      line('', [1, 'F3 |'], [.5, 'A3 | G4'], [.5, '| Bb4'], [1, 'C4 |'], [1, '| F4']),
+      line('', [1, '| A4'], [.5, 'G3 |'], [.5, 'Bb3 | B4'], [1, '| D5'], [1, 'F3 |']),
+      line('', [1, 'A3 |'], [.5, '| C5'], [.5, 'B3 | Eb5'], [1, 'D4 |'], [1, '| A4']),
+      line('', [1, '| Bb4'], [.5, 'C4 | G4'], [.5, 'Eb4 |'], [1, '| D5'], [1, 'A3 |']),
+      line('', [1, 'Bb3 |'], [.5, 'G3 | E5'], [.5, '| C5'], [1, 'D4 |'], [1, '| G4']),
+      line('', [1, '| A4'], [.5, 'E4 |'], [.5, 'C4 | G4'], [1, '| E4'], [1, 'G3 |']),
+      line('F6', [1, 'F2 C3 | A4'], [1, 'A2 F3 | G4'], [1.5, 'F3 D4 | F4 A4'], [.5, '|']),
+    ]),
+    steps: [
+      'Tap four beats and play bar 1. Echo it immediately with your left hand one octave down. Make both rests last exactly as long in the echo.',
+      'Loop bars 3–6 at 70 BPM. Sing the higher line while playing the lower line, then swap. Use the returning B natural in bar 4 as a listening checkpoint.',
+      'Write a new single-bar figure with two rests. Play it in the right hand, copy it one bar later below, and invent a second upper bar while the lower copy is sounding.',
+    ],
+    check: 'Play bars 1–8 at 92 BPM with all six lower echoes intact. On playback point to the first entrance in each hand and the bar where literal imitation ends.',
+    reading: { 'ml-octave-canon': 'Section A, Simple two-part canon at the octave, and Track 7', santisi: 'Chapter 17, Jazz Counterpoint, pp. 78–80' },
+    scoreChecks: [
+      chartQuestion('What must the left hand copy to preserve the opening gesture in bar 2?', ['F–A–C and the eighth rest between A and C', 'The pitches F–A–C in three continuous quarters', 'An opening quarter rest followed by G–B♭', 'F–C–A with the rest moved to the downbeat'], 'The copied line plays F3 on 1, A3 on 2 and C4 on 3. Its and of 2 stays empty in the lower staff.', 1, 2),
+      chartQuestion('Which pitch in bar 4 lets you hear the accidental from the preceding upper line return?', ['B3 on the and of 2', 'B♭3 on beat 2', 'E♭5 on beat 1', 'D4 on beat 4'], 'B4 in the upper part of bar 3 is followed one bar later, at the same subdivision, by B3 in the lower part.', 3, 4),
+      chartQuestion('Which bar-5 voice reappears as the lower part of bar 6?', ['The upper B♭–G–D with its gaps', 'The lower C–E♭–A doubled in thirds', 'The upper D–C–A without any rests', 'The lower G–E–C in reverse order'], 'Bar 5 plays B♭4, G4 and D5 above. In bar 6 the lower staff gives B♭3, G3 and D4 at exactly those entrances.', 5, 6),
+      chartQuestion('Where does the pianist change from literal imitation to a closing gesture?', ['At bar 8, with a low F and a harmonized landing', 'At bar 7, when the lower voice stops for the whole bar', 'At bar 6, when both lines move into unison', 'On beat 3 of bar 7 with a sustained F bass'], 'Bar 7 still carries the exact lower copy of bar 6. The F bass opens a freely written cadence in bar 8.', 7, 8),
+    ],
+    comparisons: [
+      { id: 'echo-moves-an-eighth', firstBar: 1, lastBar: 2, prompt: 'Listen to the lower echo after the opening bar. How does Take B place its second note?',
+        changes: [{ at: 6, hands: '| G4' }, { at: 7, hands: 'A3 | Bb4' }],
+        choices: ['The lower A enters one eighth later, with the upper B♭', 'The lower A moves to the downbeat an octave higher', 'The lower A sounds twice before the high G', 'Both voices hold their first notes until beat 3'],
+        explanation: 'In A, A3 sounds on beat 2 along with G4. B moves the lower attack onto the next eighth, where B♭4 is already entering.' },
+      { id: 'echo-in-upper-register', firstBar: 6, lastBar: 6, prompt: 'Where has the B♭–G–D answer moved in Take B?',
+        changes: [{ at: 0, hands: 'Bb4 |' }, { at: 1, hands: 'G4 | E5' }, { at: 3, hands: 'D5 |' }],
+        choices: ['Up one octave into the register of the leading line', 'Down one octave below its written register', 'From the downbeat to the and of 1', 'Into three repeated B♭s at the same height'],
+        explanation: 'Take A places the copy at B♭3–G3–D4. B has B♭4–G4–D5 at the same times, bringing the two lines closer together.' },
+    ],
+  },
+  {
+    id: 'master-four-note-changes', track: 'improvisation', title: 'Fit four-note cells to unequal chord lengths', minutes: 26,
+    summary: 'Turn the root, second, third and fifth of a chord into a line that fits four beats, two beats or a single beat. Reverse the order for the answer.',
+    explanation: [
+      'Read the first right-hand bar as four scale degrees above E♭. In bar 2 each new chord gets half a bar. The cells now move in eighths, and each third takes its minor form. Bar 3 is less square. B♭13 gets three beats for B♭–C–D–F. B7 arrives on beat 4 and takes four sixteenths for B–C♯–D♯–F♯. Mark the boundary with the bass and keep tapping the same quarter-note pulse.',
+      'Bar 5 turns the order around to 5–3–2–1, using the minor third on Am9. Bar 6 lets you hear chord quality in one finger. The descending cells over D13 and Dm9 have the same rhythm and three pitches in common. F♯ becomes F natural. The last compressed cell begins on E♭5, the fifth of A♭7, and settles into the much longer D♭maj9 bar.',
+    ],
+    example: score('Four notes before the change', 'Bring out the beginning of each cell. Keep the short sixteenths light enough that the following long tonic can settle.', 84, 'Eb', [
+      section('Build upward and compress', 1, 4), section('Reverse the cell and resolve', 5, 8),
+    ], [
+      line('E♭maj9', [1, 'Eb3 D4 | Eb4'], [1, '| F4'], [1, 'G3 D4 | G4'], [1, '| Bb4']),
+      [...line('Cm9', [.5, 'C3 Bb3 | C4'], [.5, '| D4'], [.5, '| Eb4'], [.5, '| G4']),
+        ...line('Fm9', [.5, 'F3 Eb4 | F4'], [.5, '| G4'], [.5, '| Ab4'], [.5, '| C5'])],
+      [...line('B♭13', [1, 'Bb2 Ab3 | Bb3'], [.5, '| C4'], [.5, '| D4'], [1, 'D3 Ab3 | F4']),
+        ...line('B7', [.25, 'B2 A3 | B3'], [.25, '| C#4'], [.25, '| D#4'], [.25, '| F#4'])],
+      line('Emaj9', [1.5, 'E3 D#4 | E4'], [.5, '| F#4'], [1, 'G#3 D#4 | G#4'], [1, '| B4']),
+      line('Am9', [1.5, 'A2 G3 | E5'], [.5, '| C5'], [1, 'C3 G3 | B4'], [1, '| A4']),
+      [...line('D13', [.5, 'D3 C4 | A4'], [.5, '| F#4'], [.5, '| E4'], [.5, '| D4']),
+        ...line('Dm9', [.5, 'D3 C4 | A4'], [.5, '| F4'], [.5, '| E4'], [.5, '| D4'])],
+      [...line('G13', [1, 'G2 F3 | D5'], [.5, '| B4'], [.5, '| A4'], [1, 'B2 F3 | G4']),
+        ...line('A♭7', [.25, 'Ab2 Gb3 | Eb5'], [.25, '| C5'], [.25, '| Bb4'], [.25, '| Ab4'])],
+      line('D♭maj9', [1, 'Db3 C4 | Ab4'], [.5, '| F4'], [.5, '| Eb4'], [2, 'F3 C4 | Db4']),
+    ]),
+    steps: [
+      'Set a quarter pulse of 60. Play the bass entrances in bars 2–4 alone and say “one, three” in bar 2 and “one, four” in bar 3.',
+      'Loop bar 6 until you can sing both four-note cells. Play the identical left-hand shells and let the two versions of F establish the chord quality.',
+      'Play through at 84 BPM. Improvise another pass using the order 3–5–2–1, preserving each chord entrance and its pitched third.',
+    ],
+    check: 'Play both one-beat cells as four even sixteenths at 84 BPM. Reverse the first four-note order on demand and preserve the F♯–F change in bar 6.',
+    reading: { 'ml-four-note-shapes': 'Inside Improvisation, Volume 1, Melodic Structures, and the Improvising with Melodic Shapes demonstrations', 'levine-theory': 'Chapter 6, From Scales to Music, beginning p. 113' },
+    scoreChecks: [
+      chartQuestion('How does the right hand make each cell fit the two harmonies in bar 2?', ['Four eighths for C minor, then four eighths for F minor', 'Four quarters across both chords with a tied fifth', 'Three triplets before a two-beat rest', 'A dotted quarter for each root followed by two sixteenths'], 'Each harmony lasts two beats. The left-hand F on beat 3 starts the second group of four eighths.', 2),
+      chartQuestion('Which new root calls for four sixteenth notes on beat 4 of bar 3?', ['B, with C♯, D♯ and F♯ completing the cell', 'B♭, with C, D and F completing the cell', 'E, with F♯, G♯ and B completing the cell', 'F, with G, A♭ and C completing the cell'], 'The first three beats belong to B♭13. The B7 cell has all four notes inside its single remaining beat.', 3),
+      chartQuestion('Which single pitch makes the second descending group in bar 6 sound minor?', ['F natural takes the place of F♯', 'A♭ takes the place of A', 'E♭ takes the place of E', 'D♭ takes the place of D'], 'Both groups descend from A to D. Only their second note changes, from the major to the minor third of D.', 6),
+      chartQuestion('What job does the first E♭5 of the last sixteenth-note cell have?', ['It begins the A♭7 cell on its fifth', 'It ends the G13 cell on its seventh', 'It anticipates the third of D♭maj9', 'It begins the A♭7 cell on its root'], 'The left hand changes to A♭ on beat 4. The reverse order starts on the fifth, then descends through C and B♭ to A♭.', 7, 8),
+    ],
+    comparisons: [
+      { id: 'fourth-in-the-fast-cell', firstBar: 3, lastBar: 3, prompt: 'Listen to the end of the quick B7 figure. How does Take B change its shape?',
+        changes: [{ at: 7, hands: '| E4' }],
+        choices: ['It ends with a half step from the third to the fourth', 'It leaps from the third to the fifth an octave higher', 'It runs back down to the root', 'It plays the fast figure twice inside beat 4'],
+        explanation: 'A ends D♯4–F♯4, a minor third. B ends D♯4–E4, one semitone up, so the figure stops on the fourth.' },
+      { id: 'one-dominant-quality', firstBar: 6, lastBar: 6, prompt: 'What distinguishes the second half of the D-root bar in Take B?',
+        changes: [{ at: 5, hands: '| F#4' }],
+        choices: ['The right hand repeats the first cell exactly and keeps its major third', 'The two cells now form one long rising arpeggio', 'The left-hand root rises a whole step', 'The right hand plays its second group an eighth earlier'],
+        explanation: 'The lower shell D–C is the same in both halves. In B, both descents use A–F♯–E–D. The audible turn to F natural happens only in A.' },
+    ],
+  },
+  {
+    id: 'master-compound-melody', track: 'improvisation', title: 'Hear two lines inside a single-note solo', minutes: 24,
+    summary: 'Use alternating registers to imply a duet with one hand. Lead either strand through a cadence, then play the two lines together.',
+    explanation: [
+      'Take the right hand alone in bar 1 and play only the notes on the four beats. F4–E4–D4–C4 is a descending line. The four offbeats carry another line, A4–C5–B4–A4. Now play all eight notes. Let your thumb come away easily from the lower strand so your hand can travel to the upper one. Each line should still make sense when you sing it by itself.',
+      'The ordering turns over in bar 5. A4–C5–D5–F5 now land on the beats while F4–E4–D4–C4 slip in between them. The left-hand shells still mark beats 1 and 3. Bar 7 slows the alternation to quarter notes. In bar 8 the two pitches in each right-hand dyad ring together. Follow the lower notes F–E–D–C through that change of texture.',
+    ],
+    example: score('Two threads, one hand', 'Loop the first line and switch your attention between its upper and lower notes. Bar 5 exchanges their places in the beat.', 108, 'C', [
+      section('Low notes on the beat', 1, 4), section('High notes on the beat and a written duet', 5, 8),
+    ], [
+      line('Dm9', [.5, 'D3 C4 | F4'], [.5, '| A4'], [.5, '| E4'], [.5, '| C5'], [.5, 'F3 A3 | D4'], [.5, '| B4'], [.5, '| C4'], [.5, '| A4']),
+      line('G13', [.5, 'G2 F3 | B3'], [.5, '| G4'], [.5, '| D4'], [.5, '| A4'], [.5, 'B2 F3 | F4'], [.5, '| B4'], [.5, '| E4'], [.5, '| D5']),
+      line('Cmaj9', [.5, 'C3 B3 | E4'], [.5, '| E5'], [.5, '| F4'], [.5, '| D5'], [.5, 'E3 B3 | G4'], [.5, '| C5'], [.5, '| E4'], [.5, '| B4']),
+      line('Am9', [.5, 'A2 G3 | C4'], [.5, '| A4'], [.5, '| B3'], [.5, '| G4'], [.5, 'C3 G3 | A3'], [.5, '| E4'], [.5, '| B3'], [.5, '| G4']),
+      line('Dm9', [.5, 'D3 C4 | A4'], [.5, '| F4'], [.5, '| C5'], [.5, '| E4'], [.5, 'F3 C4 | D5'], [.5, '| D4'], [.5, '| F5'], [.5, '| C4']),
+      line('G13', [.5, 'G2 F3 | E5'], [.5, '| B3'], [.5, '| D5'], [.5, '| D4'], [.5, 'B2 F3 | B4'], [.5, '| F4'], [.5, '| A4'], [.5, '| E4']),
+      line('Cmaj9', [1, 'C3 B3 | G4'], [1, '| D4'], [1, 'E3 B3 | E5'], [1, '| C4']),
+      line('C6/9', [1, 'C3 A3 | F4 A4'], [1, '| E4 G4'], [1, 'E3 A3 | D4 A4'], [1, 'C3 G3 | C4 G4']),
+    ]),
+    steps: [
+      'Play the two right-hand strands in bar 1 separately and sing their four pitches. Rejoin them at 70 BPM, keeping your wrist loose between registers.',
+      'Loop bars 5–6 with the left hand. Give the downbeat strand a little more weight on the first pass and bring the offbeat strand forward on the second.',
+      'Make your own two-bar line over Dm7–G7. Compose four notes for each register first, then interleave them. Record one pass and sing both strands back.',
+    ],
+    check: 'Perform all eight bars at 108 BPM, then sing the lower line in bars 1 and 5 from memory and place it on the correct subdivision each time.',
+    reading: { 'ml-compound-melody': 'Sequential Grouping, paragraphs 5.1–5.2, on melodic strands in different registers', santisi: 'Chapter 17, Jazz Counterpoint, pp. 78–80' },
+    scoreChecks: [
+      chartQuestion('Which melody appears if you sing only the right-hand notes on the beats of bar 1?', ['F4–E4–D4–C4', 'A4–C5–B4–A4', 'F4–A4–E4–C5', 'C4–D4–E4–F4'], 'The four lower right-hand notes start beats 1, 2, 3 and 4. The higher strand fills the intervening eighths.', 1),
+      chartQuestion('Which upper strand answers the G bass in bar 2?', ['G4–A4–B4–D5', 'B3–D4–F4–E4', 'G4–B4–A4–F4', 'E5–D5–C5–B4'], 'Read the second note of each beat. The first three upper notes ascend by step, then B4 rises to D5.', 2),
+      chartQuestion('Where can you find the descending F–E–D–C when the Dm9 returns?', ['On the second eighth of every beat', 'On the first eighth of every beat', 'In the two left-hand shell chords', 'In the highest notes of four blocked chords'], 'Bar 5 puts the upper A–C–D–F on beats 1–4 and fits the descending line into the spaces between those beats.', 5),
+      chartQuestion('What does the final bar do with the two implied voices?', ['It sounds them together in dyads above the bass', 'It leaves the entire upper strand silent', 'It gives all four lower notes to the left hand alone', 'It doubles one unchanged line in octaves'], 'The upper staff now has two simultaneous noteheads at every attack. F–E–D–C forms the lower voice beneath A–G–A–G.', 7, 8),
+    ],
+    comparisons: [
+      { id: 'lower-thread-on-one-pitch', firstBar: 1, lastBar: 1, prompt: 'Follow the lower part of the right-hand figure. What does Take B do to it?',
+        changes: [{ at: 2, hands: '| F4' }, { at: 4, hands: 'F3 A3 | F4' }, { at: 6, hands: '| F4' }],
+        choices: ['It repeats F on every beat under the moving upper line', 'It runs up F–G–A–B on the beats', 'It shifts the descending line into the left-hand bass', 'It removes every other upper note'],
+        explanation: 'The offbeat A–C–B–A still sounds in B. Its partner stays on F4 through all four beats instead of stepping down to C4.' },
+      { id: 'two-reversed-pairs', firstBar: 5, lastBar: 5, prompt: 'Compare the second half of the Dm9 figure. What happens to the high notes on beats 3 and 4 in Take B?',
+        changes: [{ at: 4, hands: 'F3 C4 | D4' }, { at: 5, hands: '| D5' }, { at: 6, hands: '| C4' }, { at: 7, hands: '| F5' }],
+        choices: ['They arrive on the offbeats after the lower notes', 'They sound with the lower notes as two-note chords', 'They shift down one octave and keep the onsets from A', 'They stretch into two tied quarter notes'],
+        explanation: 'A starts the last two pairs with D5 and F5. B plays D4 before D5, then C4 before F5, exchanging the two registers within each beat.' },
+    ],
+  },
+  {
+    id: 'master-ground-bass-variations', track: 'repertoire', title: 'Shape a sixteen-bar solo over a ground bass', minutes: 32,
+    summary: 'Build four variations above the same eight bass notes. Vary register, silence and harmony while the left hand keeps the form audible.',
+    explanation: [
+      'Play the lower staff alone for four bars. G–D, E♭–B♭, C–G and D–A all enter on beats 1 and 3, with a quarter rest after each note. That four-bar ground returns three more times in the same register and rhythm. In the first bar the melody states G–B♭–A and leaves beat 4 empty. Remember the sound of that little rise and fall before going on.',
+      'Bars 5–8 fill out the melodic rhythm. The second and fourth beats break into eighths, and bar 7 reaches G5 over C minor. Keep your two bass attacks quiet and brief even when the melody climbs. Bar 9 then leaves a whole measure open above them. The high part slips back in on beats 2 and 4 of bar 10 while the bass is resting.',
+      'In bar 13 the original tune comes back in the top notes of three two-note grips. Listen for G4–B♭4–A4 above B♭3–D4–C4. The last bar leaves D7♭9 as a turnaround. The upper E♭ against the A bass on beat 3 falls to D on beat 4. Take the loop back to G minor, or give a solo performance one final tonic downbeat after the written sixteen.',
+    ],
+    example: score('Four views of a G-minor ground', 'Hear the same short bass line four times. With each return, follow what the pianist changes above it.', 88, 'Gm', [
+      section('State the theme', 1, 4), section('Climb in eighth notes', 5, 8),
+      section('Expose the bass', 9, 12), section('Bring the theme back in two voices', 13, 16),
+    ], [
+      line('Gm9', [1, 'G2 | G4'], [1, '| Bb4'], [1, 'D3 | A4'], [1, '|']),
+      line('E♭maj7', [1, 'Eb3 | G4'], [1, '| F4'], [1, 'Bb2 | D4'], [1, '| Eb4']),
+      line('Cm9', [1, 'C3 | G4'], [1, '| Eb4'], [1, 'G2 | Bb4'], [1, '| G4']),
+      line('D7♭9', [1, 'D3 | F#4'], [1, '| A4'], [1, 'A2 | Eb5'], [1, '| D5']),
+
+      line('Gm9', [1, 'G2 | G4'], [.5, '| A4'], [.5, '| Bb4'], [1, 'D3 | D5'], [.5, '| C5'], [.5, '| A4']),
+      line('E♭maj7', [1, 'Eb3 | G4'], [.5, '| Bb4'], [.5, '| D5'], [1, 'Bb2 | F5'], [.5, '| Eb5'], [.5, '| D5']),
+      line('Cm9', [1, 'C3 | Bb4'], [.5, '| C5'], [.5, '| Eb5'], [1, 'G2 | G5'], [.5, '| F5'], [.5, '| Eb5']),
+      line('D7♭9', [1, 'D3 | F#5'], [.5, '| E5'], [.5, '| Eb5'], [1, 'A2 | D5'], [.5, '| A4'], [.5, '| F#4']),
+
+      line('Gm9', [1, 'G2 |'], [1, '|'], [1, 'D3 |'], [1, '|']),
+      line('E♭maj7', [1, 'Eb3 |'], [1, '| G4'], [1, 'Bb2 |'], [1, '| D5']),
+      line('Cm9', [1, 'C3 |'], [.5, '| Eb5'], [.5, '| D5'], [1, 'G2 |'], [1, '| G4']),
+      line('D7♭9', [1, 'D3 | F#4'], [1, '|'], [1, 'A2 | Eb5'], [1, '| D5']),
+
+      line('Gm9', [1, 'G2 | Bb3 G4'], [1, '| D4 Bb4'], [1, 'D3 | C4 A4'], [1, '|']),
+      line('E♭maj7', [1, 'Eb3 | Bb3 G4'], [1, '| A3 F4'], [1, 'Bb2 | G3 D4'], [1, '| Bb3 Eb4']),
+      line('Cm9', [1, 'C3 | Eb4 G4'], [1, '| C4 Eb4'], [1, 'G2 | D4 Bb4'], [1, '| Eb4 G4']),
+      line('D7♭9', [1, 'D3 | C4 F#4'], [1, '| F#4 A4'], [1, 'A2 | A4 Eb5'], [1, '| F#4 D5']),
+    ]),
+    steps: [
+      'Memorize the eight bass notes and leave a quarter of air after each one. Play them four times while saying the upcoming harmony before every barline.',
+      'Learn bars 5–10 as a single phrase. Sing the G5 peak, finish the dominant, and count the four upper-staff rests in bar 9 without adding a fill.',
+      'Record the sixteen written bars and a fifth variation of your own. Keep the same two bass notes in each bar and make the opening G–B♭–A audible somewhere in the new top line.',
+    ],
+    check: 'At 88 BPM play four complete cycles with identical bass pitches, rhythm and register. Reproduce the whole-bar upper rest, the three-note theme in bar 13, and a clear return to G minor.',
+    reading: { 'ml-ground-bass': 'Chapter 1, the first worked set of variations and Track 1', santisi: 'Chapter 17, Jazz Counterpoint, pp. 78–80' },
+    scoreChecks: [
+      chartQuestion('How can you recover the form if the upper melody gets away?', ['Listen for C–G in bar 3 of each cycle and D–A in bar 4', 'Wait for an extra fifth bar of bass at each turnaround', 'Follow an ascending chromatic bass on all four beats', 'Count the right-hand eighths in every bar'], 'The two bass attacks in each bar identify its place. The C and D roots mark the second half of every four-bar cycle.', 3, 4),
+      chartQuestion('Where does the rising second variation reach its highest note?', ['G5 on beat 3 of bar 7 over C minor', 'F5 on beat 4 of bar 6 over E♭ major', 'F♯5 on beat 3 of bar 8 over D7', 'B♭5 at the start of bar 5 over G minor'], 'Bar 7 rises B♭–C–E♭–G. G5 sounds together with the lower G2 and the following two eighths fall away from it.', 6, 8),
+      chartQuestion('When does the treble first re-enter after the empty upper bar?', ['On beat 2 of bar 10, during a left-hand rest', 'On beat 4 of bar 9 over D3', 'On beat 1 of bar 10 together with E♭3', 'On beat 3 of bar 10 together with B♭2'], 'The upper staff is silent throughout bar 9 and on the first beat of bar 10. G4 answers the bass on beat 2.', 9, 10),
+      chartQuestion('Which strand carries the opening theme back in bar 13?', ['The top G4–B♭4–A4 of the right-hand dyads', 'The bottom B♭3–D4–C4 of the right-hand dyads', 'The bass G2–D3 alone', 'Three upper notes entering on the offbeats'], 'Read the top note of each dyad. Those three quarter notes reproduce the first bar, including the rest on beat 4.', 13),
+    ],
+    comparisons: [
+      { id: 'reversed-ground', firstBar: 9, lastBar: 9, prompt: 'With the treble part resting, how does Take B alter the ground?',
+        changes: [{ at: 0, hands: 'D3 |' }, { at: 2, hands: 'G2 |' }],
+        choices: ['It exchanges the two bass pitches, so D comes before G', 'It changes both bass attacks into offbeats', 'It adds a three-note right-hand response', 'It holds one G through the whole bar'],
+        explanation: 'The rests and attack points match. A rises from G2 to D3. B starts on D3 and drops to G2.' },
+      { id: 'rewritten-theme-return', firstBar: 13, lastBar: 13, prompt: 'Which contour does Take B give the returning theme above the inner voice?',
+        changes: [{ at: 1, hands: '| D4 D5' }, { at: 2, hands: 'D3 | C4 C5' }],
+        choices: ['The melody rises a fifth and comes down a whole step', 'The melody descends in three consecutive steps', 'The melody stays on its opening G for three beats', 'The melody repeats an octave below the first take'],
+        explanation: 'The top notes of B are G4–D5–C5. The inner B♭3–D4–C4 and the original bass keep their places under the new upper contour.' },
+    ],
+  },
+];

@@ -4,6 +4,7 @@ import { charts } from './band-arrangements.js';
 import { getStats } from './progress.js';
 import { icon, esc, pageHead, dateKey, plural } from './ui.js';
 import {
+  advancedQuestions,
   checkInId,
   checkInIds,
   dailyQuestionIds,
@@ -99,7 +100,7 @@ function setBuilder() {
       <div class="builder-fields">
         <label>Learning path<select name="track" data-quiz-filter="track">${option('all', 'All six paths', filter.track)}${tracks.map((t) => option(t.id, t.title, filter.track)).join('')}</select></label>
         <label>Lesson<select name="lesson" data-quiz-filter="lesson">${lessonOptions()}</select></label>
-        <label>Question format<select name="format" data-quiz-filter="format">${option('all', 'Written and listening', filter.format)}${option('notation', 'Score reading', filter.format)}${option('written', 'Written only', filter.format)}${option('listening', 'Listening only', filter.format)}</select></label>
+        <label>Question format<select name="format" data-quiz-filter="format">${option('all', 'Written and listening', filter.format)}${option('notation', 'Score reading', filter.format)}${option('written', 'Written only', filter.format)}${option('listening', 'Listening only', filter.format)}${option('takes', 'Compare piano takes', filter.format)}</select></label>
       </div>
       <div class="builder-footer"><span data-pool-size role="status">${esc(count.summary)}</span><button class="button primary" type="submit" ${count.target ? '' : 'disabled'}>${esc(count.button)}</button></div>
     </form></section>`;
@@ -137,6 +138,10 @@ export function quizRoom() {
       </section>
       <section class="panel daily-panel"><div class="daily-heading"><span class="stat-icon gold">${icon('calendar', 17)}</span><span class="eyebrow">${esc(new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</span></div><h2>Daily five</h2><p>Five questions across five paths. A new set each day.</p><div class="daily-count"><div class="daily-ticks" aria-hidden="true">${todayIds.map((id) => `<i class="${daily.has(id) ? 'filled' : ''}"></i>`).join('')}</div><span>${daily.size} / 5</span></div><a class="text-link" href="#/quiz/daily">${dailyLabel}</a></section>
     </div>
+    <section class="panel advanced-intro quiz-advanced"><div><h2>Advanced jazz piano</h2>
+      <p>${countLabel(advancedQuestions.length)} questions on the advanced scores. Read a voicing, trace a rhythm, or compare two piano takes by ear.</p>
+      <a class="text-link" href="#/catalog/advanced">Browse the advanced studies</a></div>
+      <div class="advanced-quiz-actions"><a class="button primary" href="#/quiz/advanced" data-open-quiz="advanced">${icon('quiz', 16)} Start advanced quiz</a><a class="button secondary" href="#/quiz/takes" data-open-quiz="takes">${icon('headphones', 16)} Compare piano takes</a></div></section>
     <a class="notation-entry" data-open-quiz="notation" href="#/quiz/notation"><span class="notation-emblem" aria-hidden="true">♫</span><span><strong>Score reading</strong><small>Read a phrase or voicing on the staff, then play it back.</small></span><span class="notation-start">Start set</span></a>
     <a class="notation-entry piano-entry" href="#/play"><span class="notation-emblem">${icon('piano', 23)}</span><span><strong>Play your answer</strong><small>Read the cue and play a line or voicing in any of twelve keys.</small></span><span class="notation-start">Open piano</span></a>
     <section class="panel chart-quizzes"><div><h2>Bandstand tune quizzes</h2><p>Eight questions on one head. Read the score, listen to two excerpts, then take the tune back to the band.</p></div>

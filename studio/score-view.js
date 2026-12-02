@@ -94,6 +94,29 @@ const scoreLabels = {
   reference: 'Related score',
   voicing: 'Chord reference',
 };
+function playButton(id, label, style = 'secondary') {
+  const running = active?.id === id;
+  return `<button type="button" class="button ${style}" data-score-action="play" data-label="${esc(label)}" aria-pressed="${running}">${icon(running ? 'stop' : 'play', 15)} ${running ? 'Stop' : 'Play'} ${esc(label)}</button>`;
+}
+function speedPicker() {
+  const speeds = [0.5, 0.75, 1]
+    .map((n) => `<option value="${n}" ${n === rate ? 'selected' : ''}>${n * 100}%</option>`)
+    .join('');
+  return `<label class="score-rate"><span class="sr">Playback speed</span><select data-score-rate aria-label="Playback speed">${speeds}</select></label>`;
+}
+export function comparisonCard(id, question, graded) {
+  const takes = [question.score, question.alternateScore].map((score, i) => {
+    const letter = i === 0 ? 'A' : 'B';
+    const entryId = id + '-' + letter;
+    entries.set(entryId, { score });
+    return `<div class="comparison-take" data-score-id="${esc(entryId)}">${playButton(entryId, 'take ' + letter)}
+      ${graded ? paper(entryId) + textAlternative(score) : ''}</div>`;
+  });
+  return `<section class="score-card quiz-score take-comparison" aria-label="Compare piano takes">
+    <div class="score-caption"><div><span class="eyebrow accent">Compare piano takes</span><p class="comparison-caption">${esc(question.scoreCaption)}</p></div>${speedPicker()}</div>
+    ${graded ? '' : '<p class="score-guide">Listen to A, then B. Check your answer to see both piano parts.</p>'}
+    <div class="comparison-takes ${graded ? 'with-scores' : ''}">${takes.join('')}</div></section>`;
+}
 export function scoreCard(
   id,
   score,
@@ -103,8 +126,7 @@ export function scoreCard(
     listening = kind === 'listen',
     blind = earTest && !graded;
   entries.set(id, { score, labels: lesson });
-  const label = listening ? 'audio' : 'score',
-    running = active?.id === id;
+  const label = listening ? 'audio' : 'score';
   let sheet;
   if (blind) {
     sheet =
@@ -118,15 +140,12 @@ export function scoreCard(
   const signature = blind
     ? ''
     : `<span class="score-signature" title="Printed key and meter">${score.key ? esc(keyLabel(score.key)) + ' <span>·</span> ' : ''}${esc(score.meter || '4/4')}</span>`;
-  const speeds = [0.5, 0.75, 1]
-    .map((n) => `<option value="${n}" ${n === rate ? 'selected' : ''}>${n * 100}%</option>`)
-    .join('');
   return `<section class="score-card ${lesson ? 'lesson-score' : 'quiz-score'}" data-score-id="${esc(id)}">
     <div class="score-caption"><div><span class="eyebrow accent">${scoreLabels[kind]}</span>${title ? '<h2>' + esc(title) + '</h2>' : ''}</div>${signature}</div>
     ${description ? '<p class="score-guide">' + esc(description) + '</p>' : ''}${sheet}
     <div class="score-controls">
-      <button type="button" class="button ${lesson ? 'primary' : 'secondary'}" data-score-action="play" data-label="${label}" aria-pressed="${running}">${icon(running ? 'stop' : 'play', 15)} ${running ? 'Stop' : 'Play'} ${label}</button>
-      <label class="score-rate"><span class="sr">Playback speed</span><select data-score-rate aria-label="Playback speed">${speeds}</select></label>
+      ${playButton(id, label, lesson ? 'primary' : 'secondary')}
+      ${speedPicker()}
       <button type="button" class="score-loop" data-score-action="loop" aria-pressed="${loops.has(id)}">${icon('repeat', 15)} Loop</button>
       ${lesson ? measurePicker(id, score) : ''}<span class="score-tempo">♩ = ${score.bpm}</span>
     </div></section>`;

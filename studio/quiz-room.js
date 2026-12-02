@@ -1,4 +1,4 @@
-import { scoreCard, scoreChoice } from './score-view.js';
+import { comparisonCard, scoreCard, scoreChoice } from './score-view.js';
 import { questionScore } from './content/score-references.js';
 import { questions } from './content/quizzes.js';
 import { accountKey, addEvent, getStats } from './progress.js';
@@ -21,6 +21,7 @@ import {
   recommendPractice,
   recordedChoices,
   tuneQuizIds,
+  advancedQuizIds,
 } from './quiz-planner.js';
 
 const runs = new Map();
@@ -30,6 +31,8 @@ const labels = {
   mixed: 'Mixed practice',
   listening: 'Ear training',
   notation: 'Score reading',
+  advanced: 'Advanced jazz piano',
+  takes: 'Compare piano takes',
   review: 'Missed questions',
 };
 const isChoice = (value) => Number.isInteger(value) && value >= 0 && value < 4;
@@ -43,6 +46,14 @@ function tuneReturn(chart) {
   const suffix =
     set && Number.isInteger(slot) && slot > 0 ? '?set=' + encodeURIComponent(set) + '&slot=' + slot : '';
   return 'bandstand/' + chart.id + suffix;
+}
+function quizBack(mode) {
+  const chart = tuneFor(mode);
+  if (chart) return link(tuneReturn(chart), 'Return to tune', 'text-link', 'bandstand');
+  const lesson = lessonById.get(mode.startsWith('lesson-') ? mode.slice(7) : parseSet(mode)?.lesson);
+  if (lesson) return link('lesson/' + lesson.id, 'Return to lesson', 'text-link', 'book');
+  if (mode === 'advanced') return link('catalog/advanced', 'Advanced studies', 'text-link', 'book');
+  return link('quizzes', 'Quiz room', 'text-link');
 }
 function modeLabel(mode) {
   const chart = tuneFor(mode);
@@ -100,6 +111,7 @@ function openPool(mode, stats, filter) {
   if (mode === 'mixed') return questions;
   if (mode === 'notation') return questions.filter((q) => q.scoreMode === 'read');
   if (mode === 'listening') return questions.filter((q) => q.audio);
+  if (mode === 'takes') return questions.filter((q) => q.alternateScore);
   if (mode === 'review') return questions.filter((q) => stats.mistakes.has(q.id));
   if (mode.startsWith('lesson-')) return questions.filter((q) => q.lesson === mode.slice(7));
   return questions.filter((q) => q.track === mode);
@@ -120,6 +132,9 @@ function getRun(mode, fresh = false) {
       (run.id !== id || run.ids.length !== ids.length || ids.some((qid, i) => run.ids[i] !== qid))
     )
       run = null;
+  } else if (mode === 'advanced') {
+    ids = advancedQuizIds(getQuizLength(), latestAnswers(stats.list));
+    id = crypto.randomUUID();
   } else if (tuneFor(mode)) {
     ids = tuneQuizIds(tuneFor(mode).id, latestAnswers(stats.list));
     id = crypto.randomUUID();
@@ -128,6 +143,7 @@ function getRun(mode, fresh = false) {
       pool = openPool(mode, stats, filter);
     const balanceTracks =
       mode === 'mixed' ||
+      mode === 'takes' ||
       mode === 'notation' ||
       mode === 'listening' ||
       (filter?.track === 'all' && filter.lesson === 'all');
@@ -174,13 +190,10 @@ function relatedReading(q) {
     ? link('lesson/' + lesson.id, 'Review lesson · ' + lesson.title, 'text-link')
     : link('path/' + q.track, 'Review path · ' + getTrack(q.track).title, 'text-link');
 }
-function reviewScore(q) {
+function questionMusic(id, q, graded) {
+  if (q.alternateScore) return comparisonCard(id, q, graded);
   const view = questionScore(q);
-  return scoreCard('review-' + q.id, view.score, {
-    ...view,
-    description: q.scoreCaption || view.description,
-    graded: true,
-  });
+  return scoreCard(id, view.score, { ...view, description: q.scoreCaption || view.description, graded });
 }
 export function quizPage(mode) {
   if (!modeLabel(mode)) return missingPage();
@@ -194,9 +207,7 @@ export function quizPage(mode) {
     graded = Number.isInteger(r.answers[r.index]),
     selected = graded ? r.answers[r.index] : r.chosen;
   const correct = selected === q.answer;
-  const view = questionScore(q),
-    tune = tuneFor(mode);
-  return `<div class="quiz-focus"><div class="section-head quiz-top">${tune ? link(tuneReturn(tune), 'Return to tune', 'text-link', 'bandstand') : link('quizzes', 'Quiz room', 'text-link')}<span class="eyebrow">${esc(modeLabel(mode))}</span></div><div class="panel question-card" data-item="${esc(q.id)}" data-run="${esc(r.id)}"><div class="question-meta"><span class="eyebrow accent">Question ${r.index + 1} of ${r.ids.length}</span><span>${esc(getTrack(q.track).title)}</span></div><div class="quiz-line"><span style="width:${(100 * (r.index + 1)) / r.ids.length}%"></span></div><h1>${esc(q.questionText || q.prompt)}</h1>${scoreCard('question-' + q.id, view.score, { ...view, description: q.scoreCaption || view.description, graded })}<div class="answer-list" role="group" aria-label="Answer choices">${q.choices
+  return `<div class="quiz-focus"><div class="section-head quiz-top">${quizBack(mode)}<span class="eyebrow">${esc(modeLabel(mode))}</span></div><div class="panel question-card" data-item="${esc(q.id)}" data-run="${esc(r.id)}"><div class="question-meta"><span class="eyebrow accent">Question ${r.index + 1} of ${r.ids.length}</span><span>${esc(getTrack(q.track).title)}</span></div><div class="quiz-line"><span style="width:${(100 * (r.index + 1)) / r.ids.length}%"></span></div><h1>${esc(q.questionText || q.prompt)}</h1>${questionMusic('question-' + q.id, q, graded)}<div class="answer-list" role="group" aria-label="Answer choices">${q.choices
     .map((c, i) => {
       const state = graded
         ? i === q.answer
@@ -246,7 +257,7 @@ function results(r) {
       .map((id, i) => {
         const q = questionById.get(id),
           right = q.answer === r.answers[i];
-        return `<details class="answer-review"><summary><span class="review-status ${right ? 'right' : 'wrong'}">${icon(right ? 'check' : 'x', 16)}</span>${esc(q.questionText || q.prompt)}</summary><div><p><strong>Your answer</strong> ${esc(q.choices[r.answers[i]])}</p>${right ? '' : `<p><strong>Correct answer</strong> ${esc(q.choices[q.answer])}</p>`}<p>${esc(q.explanation)}</p>${reviewScore(q)}${relatedReading(q)}</div></details>`;
+        return `<details class="answer-review"><summary><span class="review-status ${right ? 'right' : 'wrong'}">${icon(right ? 'check' : 'x', 16)}</span>${esc(q.questionText || q.prompt)}</summary><div><p><strong>Your answer</strong> ${esc(q.choices[r.answers[i]])}</p>${right ? '' : `<p><strong>Correct answer</strong> ${esc(q.choices[q.answer])}</p>`}<p>${esc(q.explanation)}</p>${questionMusic('review-' + q.id, q, true)}${relatedReading(q)}</div></details>`;
       })
       .join('')}</section></div>`;
 }
