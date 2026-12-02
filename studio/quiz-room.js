@@ -1,7 +1,9 @@
 import { comparisonCard, scoreCard, scoreChoice } from './score-view.js';
 import { questionScore } from './content/score-references.js';
 import { questions } from './content/quizzes.js';
-import { accountKey, addEvent, getStats } from './progress.js';
+import { levelNames, questionLevel } from './content/quiz-levels.js';
+import { addEvent, getStats } from './progress.js';
+import { forget, isChoice, remember, savedRun } from './quiz-session.js';
 import { icon, esc, link, pageHead, dateKey } from './ui.js';
 import { stopSequence } from './audio.js';
 import { getChart } from './band-arrangements.js';
@@ -20,11 +22,12 @@ import {
   questionById,
   recommendPractice,
   recordedChoices,
+  selectedValues,
   tuneQuizIds,
   advancedQuizIds,
 } from './quiz-planner.js';
 
-const runs = new Map();
+const reviewPageSize = 12;
 const labels = {
   'check-in': 'Practice check-in',
   daily: 'Daily five',
@@ -35,7 +38,6 @@ const labels = {
   takes: 'Compare piano takes',
   review: 'Missed questions',
 };
-const isChoice = (value) => Number.isInteger(value) && value >= 0 && value < 4;
 function tuneFor(mode) {
   return mode.startsWith('tune-') && getChart(mode.slice(5).split('?')[0]);
 }
@@ -50,8 +52,14 @@ function tuneReturn(chart) {
 function quizBack(mode) {
   const chart = tuneFor(mode);
   if (chart) return link(tuneReturn(chart), 'Return to tune', 'text-link', 'bandstand');
-  const lesson = lessonById.get(mode.startsWith('lesson-') ? mode.slice(7) : parseSet(mode)?.lesson);
-  if (lesson) return link('lesson/' + lesson.id, 'Return to lesson', 'text-link', 'book');
+  const filter = parseSet(mode);
+  const lesson = lessonById.get(mode.startsWith('lesson-') ? mode.slice(7) : filter?.lesson);
+  const lessonLink = lesson ? link('lesson/' + lesson.id, 'Return to lesson', 'text-link', 'book') : '';
+  if (filter) {
+    const edit = link('quizzes/' + mode, 'Edit practice set', 'text-link', 'previous');
+    return lesson ? `<span class="quiz-backlinks">${edit}${lessonLink}</span>` : edit;
+  }
+  if (lesson) return lessonLink;
   if (mode === 'advanced') return link('catalog/advanced', 'Advanced studies', 'text-link', 'book');
   return link('quizzes', 'Quiz room', 'text-link');
 }
@@ -65,49 +73,7 @@ function modeLabel(mode) {
     return lessonById.get(filter.lesson)?.title || getTrack(filter.track)?.title || 'Custom practice';
   return getTrack(mode)?.title;
 }
-function key(mode) {
-  return `offbeat-quiz:${accountKey()}:${mode}${mode === 'daily' ? ':' + dateKey() : ''}`;
-}
-function remember(run) {
-  const name = key(run.mode);
-  runs.set(name, run);
-  try {
-    sessionStorage.setItem(name, JSON.stringify(run));
-  } catch {}
-}
-function forget(mode) {
-  const name = key(mode);
-  runs.delete(name);
-  try {
-    sessionStorage.removeItem(name);
-  } catch {}
-}
-function savedRun(mode) {
-  const name = key(mode);
-  let r = runs.get(name);
-  if (!r) {
-    try {
-      r = JSON.parse(sessionStorage.getItem(name));
-    } catch {}
-  }
-  if (
-    r?.mode !== mode ||
-    typeof r.id !== 'string' ||
-    !Array.isArray(r.ids) ||
-    !r.ids.length ||
-    !r.ids.every((id) => questionById.has(id)) ||
-    !Array.isArray(r.answers) ||
-    !Number.isInteger(r.index) ||
-    r.index < 0 ||
-    r.index >= r.ids.length ||
-    (r.done && !r.ids.every((_, i) => isChoice(r.answers[i])))
-  )
-    return null;
-  if (!isChoice(r.chosen)) r.chosen = null;
-  return r;
-}
-function openPool(mode, stats, filter) {
-  if (filter) return poolMatching(filter);
+function openPool(mode, stats) {
   if (mode === 'mixed') return questions;
   if (mode === 'notation') return questions.filter((q) => q.scoreMode === 'read');
   if (mode === 'listening') return questions.filter((q) => q.audio);
@@ -139,20 +105,16 @@ function getRun(mode, fresh = false) {
     ids = tuneQuizIds(tuneFor(mode).id, latestAnswers(stats.list));
     id = crypto.randomUUID();
   } else {
-    const filter = parseSet(mode),
-      pool = openPool(mode, stats, filter);
+    const filter = parseSet(mode);
+    const history = latestAnswers(stats.list);
+    const pool = filter ? poolMatching(filter, history) : openPool(mode, stats);
     const balanceTracks =
-      mode === 'mixed' ||
-      mode === 'takes' ||
-      mode === 'notation' ||
-      mode === 'listening' ||
-      (filter?.track === 'all' && filter.lesson === 'all');
-    ids = practiceQuestions(
-      pool,
-      filter?.count || getQuizLength(),
-      latestAnswers(stats.list),
-      balanceTracks,
-    );
+      ['mixed', 'takes', 'notation', 'listening'].includes(mode) ||
+      (filter &&
+        selectedValues(filter.track).length !== 1 &&
+        selectedValues(filter.lesson).length !== 1);
+    const count = filter?.count === 'all' ? pool.length : filter?.count || getQuizLength();
+    ids = practiceQuestions(pool, count, history, balanceTracks);
     if (!ids.length) {
       forget(mode);
       return null;
@@ -199,7 +161,7 @@ export function quizPage(mode) {
   if (!modeLabel(mode)) return missingPage();
   const r = getRun(mode);
   if (!r && mode !== 'review')
-    return `${pageHead('No matching questions', 'Choose a different lesson or format in the quiz room.')}${link('quizzes', 'Build another set', 'button primary')}`;
+    return `${pageHead('No matching questions', 'Adjust your topics, levels, or practice history to find questions.')}${link(parseSet(mode) ? 'quizzes/' + mode : 'quizzes', 'Edit practice set', 'button primary')}`;
   if (!r)
     return `${pageHead(modeLabel(mode))}<div class="panel quiz-empty"><div class="quick-icon green">${icon('dotcheck', 25)}</div><h2>Your review list is clear</h2><p>When you miss a question it goes into this list. A correct answer clears it.</p>${link('quizzes', 'Choose a quiz', 'button primary')}</div>`;
   if (r.done) return results(r);
@@ -207,7 +169,7 @@ export function quizPage(mode) {
     graded = Number.isInteger(r.answers[r.index]),
     selected = graded ? r.answers[r.index] : r.chosen;
   const correct = selected === q.answer;
-  return `<div class="quiz-focus"><div class="section-head quiz-top">${quizBack(mode)}<span class="eyebrow">${esc(modeLabel(mode))}</span></div><div class="panel question-card" data-item="${esc(q.id)}" data-run="${esc(r.id)}"><div class="question-meta"><span class="eyebrow accent">Question ${r.index + 1} of ${r.ids.length}</span><span>${esc(getTrack(q.track).title)}</span></div><div class="quiz-line"><span style="width:${(100 * (r.index + 1)) / r.ids.length}%"></span></div><h1>${esc(q.questionText || q.prompt)}</h1>${questionMusic('question-' + q.id, q, graded)}<div class="answer-list" role="group" aria-label="Answer choices">${q.choices
+  return `<div class="quiz-focus"><div class="section-head quiz-top">${quizBack(mode)}<span class="eyebrow">${esc(modeLabel(mode))}</span></div><div class="panel question-card" data-item="${esc(q.id)}" data-run="${esc(r.id)}"><div class="question-meta"><span class="eyebrow accent">Question ${r.index + 1} of ${r.ids.length}</span><span>${esc(getTrack(q.track).title)} · ${levelNames[questionLevel(q)]}</span></div><div class="quiz-line"><span style="width:${(100 * (r.index + 1)) / r.ids.length}%"></span></div><h1>${esc(q.questionText || q.prompt)}</h1>${questionMusic('question-' + q.id, q, graded)}<div class="answer-list" role="group" aria-label="Answer choices">${q.choices
     .map((c, i) => {
       const state = graded
         ? i === q.answer
@@ -228,6 +190,11 @@ function results(r) {
   const scores = pathScores(r),
     stats = getStats();
   const score = scores.reduce((n, path) => n + path.correct, 0);
+  const reviewPage = Math.min(
+    Math.floor((r.ids.length - 1) / reviewPageSize),
+    Math.max(0, Number.isInteger(r.reviewPage) ? r.reviewPage : 0),
+  );
+  const offset = reviewPage * reviewPageSize;
   const tune = tuneFor(r.mode);
   const next = tune
     ? {
@@ -251,10 +218,12 @@ function results(r) {
           .join('')}</ul></section>`
       : '';
   return `<div class="quiz-focus"><div class="panel results"><span class="quick-icon rose">${icon('vinyl', 28)}</span><span class="eyebrow accent">${esc(modeLabel(r.mode))} complete</span><h1>${score} <em>of</em> ${r.ids.length} correct</h1>
-    <p>Your answers are in your practice log.</p><div class="actions">${again}${link('progress', 'View my progress', 'text-link')}</div></div>
+    <p>Your answers are in your practice log.</p><div class="actions">${again}${parseSet(r.mode) ? link('quizzes/' + r.mode, 'Edit practice set', 'text-link') : ''}${link('progress', 'View my progress', 'text-link')}</div></div>
     <section class="next-study"><span class="eyebrow accent">Your next step</span><h2>${esc(next.title)}</h2><p>${esc(next.reason)} ${esc(next.detail)}</p>${link(next.route, next.action, 'button primary', next.route === 'practice' ? 'piano' : 'book')}</section>
-    ${breakdown}<section class="panel pane"><h2>Answer review</h2>${r.ids
-      .map((id, i) => {
+    ${breakdown}<section class="panel pane"><h2 id="answer-review-title" tabindex="-1">Answer review</h2>${r.ids.length > reviewPageSize ? `<nav class="review-paging" aria-label="Answer review pages"><span>Questions ${offset + 1}–${Math.min(offset + reviewPageSize, r.ids.length)} of ${r.ids.length}</span><button type="button" class="button secondary" data-action="quiz-review-prev" ${offset ? '' : 'disabled'}>Previous</button><button type="button" class="button secondary" data-action="quiz-review-next" ${offset + reviewPageSize >= r.ids.length ? 'disabled' : ''}>Next</button></nav>` : ''}${r.ids
+      .slice(offset, offset + reviewPageSize)
+      .map((id, row) => {
+        const i = offset + row;
         const q = questionById.get(id),
           right = q.answer === r.answers[i];
         return `<details class="answer-review"><summary><span class="review-status ${right ? 'right' : 'wrong'}">${icon(right ? 'check' : 'x', 16)}</span>${esc(q.questionText || q.prompt)}</summary><div><p><strong>Your answer</strong> ${esc(q.choices[r.answers[i]])}</p>${right ? '' : `<p><strong>Correct answer</strong> ${esc(q.choices[q.answer])}</p>`}<p>${esc(q.explanation)}</p>${questionMusic('review-' + q.id, q, true)}${relatedReading(q)}</div></details>`;
@@ -287,10 +256,16 @@ export function quizAction(action, value, mode, redraw) {
       r.chosen = null;
     }
   }
+  if (r.done && (action === 'quiz-review-prev' || action === 'quiz-review-next')) {
+    const page = (r.reviewPage || 0) + (action === 'quiz-review-next' ? 1 : -1);
+    r.reviewPage = Math.max(0, Math.min(Math.floor((r.ids.length - 1) / reviewPageSize), page));
+    stopSequence();
+  }
   if (action === 'quiz-fresh') {
     getRun(mode, true);
   } else remember(r);
   redraw();
+  if (action.startsWith('quiz-review-')) document.getElementById('answer-review-title')?.focus();
   if (action === 'quiz-choice')
     document
       .querySelector(`[data-action="quiz-choice"][data-value="${value}"]`)

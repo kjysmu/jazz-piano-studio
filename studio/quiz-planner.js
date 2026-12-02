@@ -1,4 +1,5 @@
 import { lessons, tracks } from './content/curriculum.js';
+import { levelNames, questionLevel } from './content/quiz-levels.js';
 import { checkInQuestions } from './content/check-in.js';
 import { firstEditionQuestions, questions } from './content/quizzes.js';
 
@@ -7,18 +8,49 @@ export const lessonById = new Map(lessons.map((lesson) => [lesson.id, lesson]));
 const trackById = new Map(tracks.map((track) => [track.id, track]));
 export const checkInId = 'check-in-v1';
 export const checkInIds = checkInQuestions.map((q) => q.id);
-export const setLengths = [5, 10, 20, 30];
 export const defaultFilter = { track: 'all', lesson: 'all', format: 'all' };
 export const advancedQuestions = questions.filter(
   (q) => lessonById.get(q.lesson)?.collection === 'advanced',
 );
+export const formatNames = {
+  notation: 'Score reading',
+  theory: 'Written theory',
+  ear: 'Ear training',
+  takes: 'Compare piano takes',
+};
+export const historyNames = {
+  all: 'Any question',
+  new: 'Unanswered',
+  missed: 'Last answer missed',
+  correct: 'Last answer correct',
+};
 const formats = {
-  all: () => true,
+  notation: (q) => q.scoreMode === 'read',
+  theory: (q) => !q.audio && q.scoreMode !== 'read',
+  ear: (q) => Boolean(q.audio) && !q.alternateScore,
+  takes: (q) => Boolean(q.alternateScore),
+  // Keep earlier listening-only and written-only links playable.
   listening: (q) => Boolean(q.audio),
   written: (q) => !q.audio,
-  notation: (q) => q.scoreMode === 'read',
-  takes: (q) => Boolean(q.alternateScore),
 };
+
+export function selectedValues(value) {
+  if (!value || value === 'all') return [];
+  return Array.isArray(value) ? value : [value];
+}
+export function selectionOf(values) {
+  const unique = [...new Set(values)];
+  return unique.length > 1 ? unique : unique[0] || 'all';
+}
+const filterFields = [
+  ['track', 'path', new Set(trackById.keys())],
+  ['level', 'level', new Set(Object.keys(levelNames))],
+  ['lesson', 'lesson', new Set(lessonById.keys())],
+  ['format', 'format', new Set(Object.keys(formats))],
+];
+export function validLength(value) {
+  return /^\d+$/.test(String(value)) && Number(value) >= 1 && Number(value) <= questions.length;
+}
 
 export function shuffle(items, random = Math.random) {
   const result = [...items];
@@ -32,32 +64,52 @@ export function shuffle(items, random = Math.random) {
 export function parseSet(mode) {
   if (!mode.startsWith('set?')) return null;
   const params = new URLSearchParams(mode.slice(4));
-  const track = params.get('path') || 'all';
-  const lesson = params.get('lesson') || 'all';
-  const format = params.get('format') || 'all';
-  const count = Number(params.get('count'));
-  if (track !== 'all' && !trackById.has(track)) return null;
-  const topic = lessonById.get(lesson);
-  if (lesson !== 'all' && (!topic || (track !== 'all' && topic.track !== track))) return null;
-  if (!Object.hasOwn(formats, format) || !setLengths.includes(count)) return null;
-  return { track, lesson, format, count };
+  const filter = { ...defaultFilter };
+  for (const [field, param, allowed] of filterFields) {
+    const values = params.getAll(param);
+    if (values.some((v) => v !== 'all' && !allowed.has(v))) return null;
+    if (values.includes('all') && values.length > 1) return null;
+    if (values.length && values[0] !== 'all') filter[field] = selectionOf(values);
+  }
+  const paths = selectedValues(filter.track);
+  if (
+    paths.length &&
+    selectedValues(filter.lesson).some((id) => !paths.includes(lessonById.get(id).track))
+  )
+    return null;
+  const history = params.get('history') ?? 'all';
+  if (!Object.hasOwn(historyNames, history)) return null;
+  if (history !== 'all') filter.history = history;
+  const [count, duplicate] = params.getAll('count');
+  if (duplicate !== undefined || (count !== 'all' && !validLength(count))) return null;
+  return { ...filter, count: count === 'all' ? count : Number(count) };
 }
 export function setMode(filter, count) {
   const params = new URLSearchParams();
-  if (filter.track !== 'all') params.set('path', filter.track);
-  if (filter.lesson !== 'all') params.set('lesson', filter.lesson);
-  if (filter.format !== 'all') params.set('format', filter.format);
+  for (const [field, param, allowed] of filterFields) {
+    const selected = new Set(selectedValues(filter[field]));
+    for (const id of allowed) if (selected.has(id)) params.append(param, id);
+  }
+  if (filter.history && filter.history !== 'all') params.set('history', filter.history);
   params.set('count', String(count));
   return 'set?' + params;
 }
-export function poolMatching({ track, lesson, format }) {
-  if (!Object.hasOwn(formats, format)) return [];
-  return questions.filter(
-    (q) =>
-      (track === 'all' || q.track === track) &&
-      (lesson === 'all' || q.lesson === lesson) &&
-      formats[format](q),
-  );
+export function poolMatching(filter, history = new Map()) {
+  const paths = new Set(selectedValues(filter.track));
+  const levels = new Set(selectedValues(filter.level));
+  const topics = new Set(selectedValues(filter.lesson));
+  const types = selectedValues(filter.format);
+  return questions.filter((q) => {
+    if (paths.size && !paths.has(q.track)) return false;
+    if (levels.size && !levels.has(questionLevel(q))) return false;
+    if (topics.size && !topics.has(q.lesson)) return false;
+    if (types.length && !types.some((type) => Object.hasOwn(formats, type) && formats[type](q)))
+      return false;
+    if (filter.history === 'new') return !history.has(q.id);
+    if (filter.history === 'missed') return history.get(q.id)?.correct === false;
+    if (filter.history === 'correct') return history.get(q.id)?.correct === true;
+    return true;
+  });
 }
 export function latestAnswers(events) {
   const latest = new Map();
@@ -74,33 +126,28 @@ function familyOf(q) {
 }
 
 export function practiceQuestions(pool, count, history, balanceTracks = false, random = Math.random) {
-  const trackUse = new Map(),
-    familyUse = new Map();
   const candidates = shuffle(pool, random).map((q) => ({
     q,
     family: familyOf(q),
-    seen: history.has(q.id),
+    seen: Number(history.has(q.id)),
     at: history.get(q.id)?.at ?? 0,
+    turn: 0,
   }));
-  function compare(a, b) {
-    return (
-      Number(a.seen) - Number(b.seen) ||
-      (balanceTracks ? (trackUse.get(a.q.track) || 0) - (trackUse.get(b.q.track) || 0) : 0) ||
-      (familyUse.get(a.family) || 0) - (familyUse.get(b.family) || 0) ||
-      a.at - b.at
-    );
+  candidates.sort((a, b) => a.seen - b.seen || a.at - b.at);
+  // Deal one question per family, then per path. Stable ordering retains the
+  // oldest answer and shuffled tie breaks within each round of the draw.
+  function spread(groupOf) {
+    const uses = new Map();
+    for (const row of candidates) {
+      const group = groupOf(row);
+      row.turn = uses.get(group) || 0;
+      uses.set(group, row.turn + 1);
+    }
+    candidates.sort((a, b) => a.seen - b.seen || a.turn - b.turn);
   }
-  const result = [];
-  while (result.length < count && candidates.length) {
-    let best = 0;
-    for (let i = 1; i < candidates.length; i++)
-      if (compare(candidates[i], candidates[best]) < 0) best = i;
-    const [{ q, family }] = candidates.splice(best, 1);
-    result.push(q.id);
-    trackUse.set(q.track, (trackUse.get(q.track) || 0) + 1);
-    familyUse.set(family, (familyUse.get(family) || 0) + 1);
-  }
-  return result;
+  spread((row) => row.family);
+  if (balanceTracks) spread((row) => row.q.track);
+  return candidates.slice(0, count).map((row) => row.q.id);
 }
 
 // A tune quiz always visits the chart itself, the ear, and the written notes.

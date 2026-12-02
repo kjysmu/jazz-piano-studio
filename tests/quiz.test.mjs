@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { lessons, tracks, sources } from '../studio/content/curriculum.js';
 import { firstEditionQuestions, questions } from '../studio/content/quizzes.js';
+import { levelNames, questionLevel, lessonLevel } from '../studio/content/quiz-levels.js';
 import {
   advancedQuizIds,
   advancedQuestions,
@@ -200,10 +201,20 @@ test('custom set links round-trip and reject unknown or incompatible filters', (
   const filter = { track: 'harmony', lesson: 'major-cadence', format: 'listening' };
   assert.deepEqual(parseSet(setMode(filter, 30)), { ...filter, count: 30 });
   assert.deepEqual(parseSet(setMode(defaultFilter, 5)), { ...defaultFilter, count: 5 });
+  for (const count of [1, 11, 137, questions.length, 'all']) {
+    assert.deepEqual(parseSet(setMode(defaultFilter, count)), { ...defaultFilter, count });
+  }
   for (const mode of [
     'mixed',
     'set?count=0',
-    'set?count=11',
+    'set?count=-2',
+    'set?count=1.5',
+    'set?count=',
+    'set?count=1&count=2',
+    'set?count=' + (questions.length + 1),
+    'set?level=expert&count=7',
+    'set?history=unknown&count=7',
+    'set?path=all&path=harmony&count=7',
     'set?count=5&path=none',
     'set?count=5&lesson=none',
     'set?path=rhythm&lesson=major-cadence&count=5',
@@ -211,6 +222,74 @@ test('custom set links round-trip and reject unknown or incompatible filters', (
   ]) {
     assert.equal(parseSet(mode), null, mode);
   }
+});
+
+test('a custom set combines selections within each group and intersects the groups', () => {
+  const filter = {
+    ...defaultFilter,
+    track: ['harmony', 'voicings'],
+    level: ['intermediate', 'advanced'],
+    format: ['notation', 'takes'],
+  };
+  const parsed = parseSet(setMode(filter, 17));
+  assert.deepEqual(parsed, { ...filter, count: 17 });
+  assert.equal(
+    setMode({ ...filter, track: ['voicings', 'harmony', 'harmony'] }, 17),
+    setMode(filter, 17),
+  );
+  const expected = questions.filter(
+    (q) =>
+      filter.track.includes(q.track) &&
+      filter.level.includes(questionLevel(q)) &&
+      (q.scoreMode === 'read' || q.alternateScore),
+  );
+  assert.deepEqual(poolMatching(parsed), expected);
+  const lessonIds = ['minor-cadence', 'rootless-voicings'];
+  const specific = { ...parsed, lesson: lessonIds };
+  assert.deepEqual(parseSet(setMode(specific, 'all')), { ...specific, count: 'all' });
+  assert.deepEqual(
+    poolMatching(specific),
+    expected.filter((q) => lessonIds.includes(q.lesson)),
+  );
+  const parts = ['notation', 'theory', 'ear', 'takes'].flatMap((format) =>
+    poolMatching({ ...defaultFilter, format }),
+  );
+  assert.equal(parts.length, questions.length);
+  assert.equal(new Set(parts.map((q) => q.id)).size, questions.length);
+});
+
+test('the levels cover all paths, the standalone drills, and the advanced studies', () => {
+  for (const track of tracks) {
+    for (const level of Object.keys(levelNames)) {
+      assert.ok(poolMatching({ ...defaultFilter, track: track.id, level }).length > 0);
+    }
+  }
+  assert.ok(questions.every((q) => Object.hasOwn(levelNames, questionLevel(q))));
+  assert.ok(advancedQuestions.every((q) => questionLevel(q) === 'advanced'));
+  assert.equal(lessonLevel('shell-voicings'), 'beginner');
+  assert.equal(lessonLevel('rootless-voicings'), 'intermediate');
+  assert.equal(questionLevel(questionById.get('foundations-slash-bass')), 'beginner');
+});
+
+test('history filters use the last answer and can be combined with a topic or format', () => {
+  const [a, b, c] = poolMatching({ ...defaultFilter, lesson: 'major-cadence', format: 'notation' });
+  const event = (q, correct, at) => ({ item: q.id, type: 'answer', correct, at });
+  const history = latestAnswers([event(a, true, 3), event(a, false, 1), event(b, false, 2)]);
+  const filtered = (historyType) =>
+    poolMatching(
+      { ...defaultFilter, lesson: 'major-cadence', format: 'notation', history: historyType },
+      history,
+    );
+  assert.deepEqual(filtered('missed'), [b]);
+  assert.deepEqual(filtered('correct'), [a]);
+  assert.ok(filtered('new').includes(c) && !filtered('new').includes(a) && !filtered('new').includes(b));
+  assert.equal(parseSet(setMode({ ...defaultFilter, history: 'missed' }, 1)).history, 'missed');
+});
+
+test('the full-bank draw includes every matching question once', () => {
+  const ids = practiceQuestions(questions, questions.length, new Map(), true);
+  assert.equal(ids.length, questions.length);
+  assert.equal(new Set(ids).size, questions.length);
 });
 
 test('practice draws unseen items first, spreads tracks and varies the task within a lesson', () => {

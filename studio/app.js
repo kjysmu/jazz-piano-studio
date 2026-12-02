@@ -25,7 +25,14 @@ import {
   missingPage,
 } from './learning.js';
 import { quizPage, quizAction, prepareQuickSet, startBuiltSet } from './quiz-room.js';
-import { quizRoom, setQuizLength, changeQuizFilter, builderMode } from './quiz-lobby.js';
+import { quizRoom, setQuizLength } from './quiz-lobby.js';
+import {
+  enterBuilder,
+  builderMode,
+  builderAction,
+  builderInput,
+  builderChange,
+} from './quiz-builder.js';
 import {
   practicePage,
   practiceAction,
@@ -188,6 +195,7 @@ function navigate(focus = true) {
   const next = readRoute();
   if (['play', 'bandstand'].includes(route.page) && next.page !== route.page) leaveMidi();
   route = next;
+  if (route.page === 'quizzes') enterBuilder(route.id);
   if (route.page === 'lesson' && getLesson(route.id))
     try {
       localStorage.setItem('offbeat.recent.' + accountKey(), route.id);
@@ -263,6 +271,10 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
+  if (a.startsWith('builder-')) {
+    builderAction(el);
+    return;
+  }
   if (a === 'finder') {
     showFinder();
     return;
@@ -401,11 +413,11 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (el.id === 'quiz-length') {
-    setQuizLength(el.value);
+    setQuizLength(el);
     return;
   }
-  if (el.dataset.quizFilter) {
-    changeQuizFilter(el.dataset.quizFilter, el.value);
+  if (el.dataset.builderLesson || el.id === 'builder-history') {
+    builderChange(el);
     return;
   }
   if (el.id === 'library-kind') {
@@ -415,6 +427,7 @@ document.addEventListener('change', (e) => {
   changePractice(el.id, el.value, drawContent);
 });
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'builder-count' || e.target.id === 'builder-lesson-search') builderInput(e.target);
   if (e.target.id === 'library-search') updateLibrary();
   if (e.target.id === 'catalog-search') updateCatalog(true);
   if (e.target.id === 'finder-term') updateFinder();

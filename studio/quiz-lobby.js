@@ -1,110 +1,36 @@
-import { tracks, lessons } from './content/curriculum.js';
+import { tracks } from './content/curriculum.js';
 import { questions } from './content/quizzes.js';
 import { charts } from './band-arrangements.js';
 import { getStats } from './progress.js';
 import { icon, esc, pageHead, dateKey, plural } from './ui.js';
+import { setBuilder } from './quiz-builder.js';
 import {
   advancedQuestions,
   checkInId,
   checkInIds,
   dailyQuestionIds,
-  defaultFilter,
-  latestAnswers,
-  lessonById,
-  poolMatching,
   recordedChoices,
-  setLengths,
-  setMode,
+  validLength,
 } from './quiz-planner.js';
 
 let length = 10;
-let filter = { ...defaultFilter };
 try {
-  const previous = Number(sessionStorage.getItem('offbeat-quiz-length'));
-  if (setLengths.includes(previous)) length = previous;
+  const previous = sessionStorage.getItem('offbeat-quiz-length');
+  if (validLength(previous)) length = Number(previous);
 } catch {}
 export const getQuizLength = () => length;
-export function setQuizLength(value) {
-  length = setLengths.includes(Number(value)) ? Number(value) : 10;
-  try {
-    sessionStorage.setItem('offbeat-quiz-length', String(length));
-  } catch {}
-  updateBuilderCount();
+export function setQuizLength(input) {
+  if (validLength(input.value)) {
+    length = Number(input.value);
+    try {
+      sessionStorage.setItem('offbeat-quiz-length', String(length));
+    } catch {}
+  }
+  input.value = String(length);
 }
 export const countLabel = (n) => n.toLocaleString('en-US');
 const option = (value, label, selected) =>
   `<option value="${esc(value)}" ${selected === value ? 'selected' : ''}>${esc(label)}</option>`;
-
-function lessonOptions() {
-  if (filter.track === 'all') {
-    return (
-      option('all', 'All lessons', filter.lesson) +
-      tracks
-        .map(
-          (t) =>
-            `<optgroup label="${esc(t.title)}">${lessons
-              .filter((l) => l.track === t.id)
-              .map((l) => option(l.id, l.title, filter.lesson))
-              .join('')}</optgroup>`,
-        )
-        .join('')
-    );
-  }
-  return (
-    option('all', 'All lessons in this path', filter.lesson) +
-    lessons
-      .filter((l) => l.track === filter.track)
-      .map((l) => option(l.id, l.title, filter.lesson))
-      .join('')
-  );
-}
-function builderCount() {
-  const pool = poolMatching(filter);
-  const seen = latestAnswers(getStats().list);
-  const unseen = pool.reduce((n, q) => n + Number(!seen.has(q.id)), 0);
-  const target = Math.min(length, pool.length);
-  return {
-    summary: pool.length
-      ? `${countLabel(pool.length)} available · ${countLabel(unseen)} untried`
-      : 'This selection has no questions. Choose another format or lesson.',
-    button: target ? `Start ${plural(target, 'question')}` : 'Start set',
-    target,
-  };
-}
-function updateBuilderCount() {
-  const form = document.querySelector('#quiz-builder');
-  if (!form) return;
-  const { summary, button, target } = builderCount();
-  form.querySelector('[data-pool-size]').textContent = summary;
-  const submit = form.querySelector('[type="submit"]');
-  submit.textContent = button;
-  submit.disabled = !target;
-}
-export function changeQuizFilter(field, value) {
-  filter[field] = value;
-  const form = document.querySelector('#quiz-builder');
-  if (field === 'track') {
-    if (value !== 'all' && lessonById.get(filter.lesson)?.track !== value) filter.lesson = 'all';
-    form.elements.lesson.innerHTML = lessonOptions();
-  }
-  updateBuilderCount();
-}
-export function builderMode() {
-  return poolMatching(filter).length ? setMode(filter, length) : null;
-}
-function setBuilder() {
-  const count = builderCount();
-  return `<section class="panel set-builder">
-    <div class="builder-heading"><span class="quick-icon green">${icon('list', 23)}</span><div><h2>Build a practice set</h2><p>Choose a path, a lesson, or a listening-only set.</p></div></div>
-    <form id="quiz-builder">
-      <div class="builder-fields">
-        <label>Learning path<select name="track" data-quiz-filter="track">${option('all', 'All six paths', filter.track)}${tracks.map((t) => option(t.id, t.title, filter.track)).join('')}</select></label>
-        <label>Lesson<select name="lesson" data-quiz-filter="lesson">${lessonOptions()}</select></label>
-        <label>Question format<select name="format" data-quiz-filter="format">${option('all', 'Written and listening', filter.format)}${option('notation', 'Score reading', filter.format)}${option('written', 'Written only', filter.format)}${option('listening', 'Listening only', filter.format)}${option('takes', 'Compare piano takes', filter.format)}</select></label>
-      </div>
-      <div class="builder-footer"><span data-pool-size role="status">${esc(count.summary)}</span><button class="button primary" type="submit" ${count.target ? '' : 'disabled'}>${esc(count.button)}</button></div>
-    </form></section>`;
-}
 function quickSet(mode, title, note, glyph, tone) {
   return `<a class="panel mode-card" data-open-quiz="${mode}" href="#/quiz/${mode}"><span class="quick-icon ${tone}">${icon(glyph, 23)}</span><h3>${title}</h3><p>${esc(note)}</p></a>`;
 }
@@ -132,6 +58,7 @@ export function quizRoom() {
   const dailyLabel =
     daily.size === 5 ? 'View daily results' : daily.size ? 'Resume daily five' : 'Open daily five';
   return `${pageHead('Quiz room', `${countLabel(questions.length)} explained questions, including ${countLabel(listen)} playable listening exercises.`)}
+    ${setBuilder()}
     <div class="quiz-feature-grid">
       <section class="checkin-feature"><span class="eyebrow">${icon('target', 15)} Practice check-in</span><h2>Find your next lesson</h2><p>Answer two questions from each path. Your results point to a lesson you can take straight to the piano.</p>
         <div class="hero-actions"><a href="#/quiz/check-in" class="button light">${icon('play', 15)} ${checkLabel}</a><span>${checkCount ? `${checkCount} of 12 answered` : '12 questions'}</span></div>
@@ -153,9 +80,8 @@ export function quizRoom() {
         .join(
           '',
         )}</select><button class="button secondary" type="submit">Start tune quiz</button></div></form></section>
-    <section class="quick-sets"><div class="section-head"><h2>Practice sets</h2><label class="inline-select">Questions per set <select id="quiz-length">${setLengths.map((n) => option(String(n), String(n), String(length))).join('')}</select></label></div>
+    <section class="quick-sets"><div class="section-head"><h2>Practice sets</h2><label class="inline-select">Quick-set length <input type="number" id="quiz-length" min="1" max="${questions.length}" step="1" inputmode="numeric" value="${length}"></label></div>
       <div class="mode-grid">${quickSet('mixed', 'Mixed practice', 'Try unfamiliar questions across all six paths.', 'quiz', 'rose')}${quickSet('listening', 'Ear training', 'Listen for pitches, chords, rhythms, and form.', 'headphones', 'gold')}${quickSet('review', 'Missed questions', stats.mistakes.size ? plural(stats.mistakes.size, 'question') + ' ready to review.' : 'Questions you miss go into your review set.', 'repeat', 'green')}</div>
     </section>
-    ${setBuilder()}
     ${pathShortcuts()}`;
 }
