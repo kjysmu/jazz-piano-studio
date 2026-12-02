@@ -26,6 +26,16 @@ import {
   stopPractice,
 } from './practice.js';
 import { metro, stopSequence, stopMetro } from './audio.js';
+import {
+  pianoPage,
+  pianoAction,
+  attachPiano,
+  capturePiano,
+  changePiano,
+  refreshPianoHistory,
+} from './piano-room.js';
+import { leaveMidi } from './midi-input.js';
+import { catalogPage, updateCatalog, moreCatalog } from './catalog.js';
 
 const main = document.getElementById('main'),
   sidebar = document.getElementById('sidebar'),
@@ -48,6 +58,8 @@ const names = {
   practice: 'Practice room',
   progress: 'My progress',
   library: 'Reference library',
+  play: 'Play your answer',
+  catalog: 'Lesson catalog',
 };
 let route = { page: 'overview' },
   mobileOpen = false;
@@ -56,7 +68,10 @@ function readRoute() {
   return { page: page || 'overview', id: id || '' };
 }
 function activeNav() {
-  return { path: 'paths', lesson: 'paths', quiz: 'quizzes' }[route.page] || route.page;
+  return (
+    { path: 'paths', lesson: 'paths', catalog: 'paths', quiz: 'quizzes', play: 'quizzes' }[route.page] ||
+    route.page
+  );
 }
 function navigationItem([to, glyph, label]) {
   return `<a class="nav-item" href="#/${to}" ${activeNav() === to ? 'aria-current="page"' : ''}>${icon(glyph, 19)}<span>${label}</span></a>`;
@@ -87,6 +102,8 @@ function drawContent() {
     quizzes: quizRoom,
     quiz: () => quizPage(id),
     practice: practicePage,
+    play: () => pianoPage(id),
+    catalog: () => catalogPage(readRoute().id),
     progress: progressPage,
     library: libraryPage,
   };
@@ -94,6 +111,15 @@ function drawContent() {
   main.innerHTML = (Object.hasOwn(views, page) ? views[page] : missingPage)();
   attachScores();
   if (page === 'library') updateLibrary();
+  if (page === 'lesson') {
+    const list = main.querySelector('.syllabus ol');
+    const active = list?.querySelector('[aria-current="page"]');
+    if (active && list.scrollHeight > list.clientHeight)
+      list.scrollTop =
+        active.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2;
+  }
+  if (page === 'catalog') updateCatalog();
+  if (page === 'play') attachPiano();
   const title =
     page === 'lesson' ? getLesson(id)?.title : page === 'path' ? getTrack(id)?.title : names[page];
   document.title = `${title || 'Studio'} · Offbeat Jazz Piano${title === 'Overview' ? ' Studio' : ''}`;
@@ -113,7 +139,9 @@ function navigate(focus = true) {
   if (mobileOpen) menu(false);
   stopPractice();
   leaveScores();
-  route = readRoute();
+  const next = readRoute();
+  if (route.page === 'play' && next.page !== 'play') leaveMidi();
+  route = next;
   drawSidebar();
   drawHeader();
   drawContent();
@@ -183,6 +211,14 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
+  if (a === 'catalog-more') {
+    moreCatalog();
+    return;
+  }
+  if (a.startsWith('keys-')) {
+    pianoAction(a, drawContent);
+    return;
+  }
   if (a === 'menu') {
     menu(!mobileOpen);
     return;
@@ -253,6 +289,14 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (scoreRate(el)) return;
+  if (el.id === 'piano-skill' || el.id === 'piano-key') {
+    changePiano(el);
+    return;
+  }
+  if (el.id === 'catalog-track' || el.id === 'catalog-collection') {
+    updateCatalog(true);
+    return;
+  }
   if (el.matches('[data-tempo-number]')) {
     changeTempo(el.value);
     return;
@@ -273,6 +317,7 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'library-search') updateLibrary();
+  if (e.target.id === 'catalog-search') updateCatalog(true);
 });
 document.addEventListener('submit', (e) => {
   if (e.target.id === 'quiz-builder') {
@@ -306,6 +351,7 @@ window.addEventListener('offbeat-beat', (e) => {
 });
 window.addEventListener('offbeat-progress', (e) => {
   if (e.detail === 'identity') {
+    leaveMidi();
     stopPractice();
     leaveScores();
     drawHeader();
@@ -315,6 +361,7 @@ window.addEventListener('offbeat-progress', (e) => {
     ['overview', 'progress', 'path', 'paths', 'quizzes'].includes(route.page)
   )
     drawContent();
+  else if (e.detail === 'remote' && route.page === 'play') refreshPianoHistory();
   else if (e.detail === 'remote' && route.page === 'quiz' && ['daily', 'check-in'].includes(route.id))
     drawContent();
   const status = modal.querySelector('[data-sync-state]');
@@ -322,12 +369,13 @@ window.addEventListener('offbeat-progress', (e) => {
 });
 window.addEventListener('hashchange', () => navigate());
 window.addEventListener('pagehide', () => {
+  leaveMidi();
   stopPractice();
   stopMetro();
 });
 window.matchMedia('(min-width: 861px)').addEventListener('change', (e) => {
   if (e.matches && mobileOpen) menu(false);
 });
-bindKeyboard();
+bindKeyboard(capturePiano);
 navigate(false);
 void restore();

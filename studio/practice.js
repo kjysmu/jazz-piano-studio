@@ -85,6 +85,13 @@ const shortcuts = [
   'p',
   ';',
   "'",
+  'z',
+  'x',
+  'c',
+  'v',
+  'b',
+  'n',
+  'm',
 ];
 let root = 0,
   progression = 'major',
@@ -123,14 +130,14 @@ function exercise() {
     })),
   };
 }
-function keyboard() {
+export function keyboard(start = base) {
   const whites = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24];
   const key = (delta, black, left) => {
-    const n = base + delta,
+    const n = start + delta,
       label = noteName(n);
     return `<button type="button" data-note="${n}" aria-label="Play ${esc(label)}" class="key ${black ? 'black' : 'white'}" style="${black ? `left:${(100 * left) / whites.length}%` : ''}"><span class="shortcut">${esc(shortcuts[delta]?.toUpperCase() || '')}</span>${black ? '' : `<span class="key-name">${esc(label)}</span>`}</button>`;
   };
-  return `<div class="keyboard" role="group" aria-label="Two-octave piano">${whites.map((d) => key(d, false)).join('')}${whites
+  return `<div class="keyboard" data-piano-base="${start}" role="group" aria-label="Two-octave piano">${whites.map((d) => key(d, false)).join('')}${whites
     .slice(0, -1)
     .map((d, i) => (whites[i + 1] - d === 2 ? key(d + 1, true, i + 1) : ''))
     .join('')}</div>`;
@@ -156,7 +163,8 @@ export function practicePage() {
     .join(
       '',
     )}</select></label><div><span class="field-label">Tempo</span>${tempoControls()}</div></div>${progressionStaff(ex)}<details class="practice-chord-chart"><summary>Chord chart</summary><div class="chord-line">${ex.events.map((e, i) => `<span data-chord="${i}"><strong>${esc(e.label)}</strong><small>${e.beats} beats</small></span>`).join('')}</div></details><p>${esc(hint)}</p><div class="actions"><button class="button primary" data-action="loop">${icon(looping ? 'stop' : 'play', 15)} ${looping ? 'Stop loop' : 'Play loop'}</button><button class="button secondary" data-action="toggle-metro" data-metro-full>${icon('tempo', 16)} ${metro.active ? 'Stop metronome' : 'Start metronome'}</button></div></section>
-  <section class="panel practice-panel"><div class="split-head"><div><span class="eyebrow accent">Instrument</span><h2>Studio piano</h2></div><label class="inline-select"><span>Range</span><select id="key-range">${[36, 48, 60].map((n) => `<option value="${n}" ${base === n ? 'selected' : ''}>${noteName(n)}–${noteName(n + 24)}</option>`).join('')}</select></label></div><p>Play with the on-screen keys or the letter keys on your keyboard. Hold a key to sustain its note.</p>${keyboard()}<div class="keyboard-foot">${icon('volume', 16)} Sampled grand piano <span id="played-note" aria-live="off"></span></div></section>`;
+  <section class="panel practice-panel"><div class="split-head"><div><span class="eyebrow accent">Instrument</span><h2>Studio piano</h2></div><label class="inline-select"><span>Range</span><select id="key-range">${[36, 48, 60].map((n) => `<option value="${n}" ${base === n ? 'selected' : ''}>${noteName(n)}–${noteName(n + 24)}</option>`).join('')}</select></label></div><p>Play with the on-screen keys or the letter keys on your keyboard. Hold a key to sustain its note.</p>${keyboard()}<div class="keyboard-foot">${icon('volume', 16)} Sampled grand piano <span id="played-note" aria-live="off"></span></div></section>
+  <a class="notation-entry piano-entry" href="#/play"><span class="notation-emblem">${icon('piano', 23)}</span><span><strong>Play your answer</strong><small>Use this keyboard to play a melody or voicing and check the notes against a score.</small></span><span class="notation-start">Open exercise</span></a>`;
 }
 function showLoop() {
   const b = document.querySelector('[data-action="loop"]');
@@ -198,8 +206,7 @@ export function stopPractice() {
   stopSequence();
   looping = false;
   clearHighlights();
-  held.forEach((v) => v.release());
-  held.clear();
+  for (const key of [...held.keys()]) releaseKey(key);
 }
 export function changePractice(id, value, redraw) {
   const restart = looping;
@@ -257,19 +264,21 @@ export function savePractice(form) {
   document.getElementById('modal').close();
   toast(`${mins} practice minute${mins === 1 ? '' : 's'} saved.`);
 }
-function press(key, midi) {
+let onPianoNote;
+export function pressKey(key, midi) {
   if (held.has(key)) return;
   try {
-    const release = playKey(midi);
-    held.set(key, { midi, release });
-    document.querySelector(`[data-note="${midi}"]`)?.classList.add('held');
-    const label = document.querySelector('#played-note');
-    if (label) label.textContent = noteName(midi);
+    held.set(key, { midi, release: playKey(midi) });
   } catch {
+    held.set(key, { midi, release() {} });
     toast('Audio could not start in this browser.');
   }
+  document.querySelector(`[data-note="${midi}"]`)?.classList.add('held');
+  const label = document.querySelector('#played-note');
+  if (label) label.textContent = noteName(midi);
+  onPianoNote?.(midi);
 }
-function releaseKey(key) {
+export function releaseKey(key) {
   const entry = held.get(key);
   if (!entry) return;
   entry.release();
@@ -277,13 +286,21 @@ function releaseKey(key) {
   if (![...held.values()].some((v) => v.midi === entry.midi))
     document.querySelector(`[data-note="${entry.midi}"]`)?.classList.remove('held');
 }
-export function bindKeyboard() {
+export function bindKeyboard(onNote) {
+  onPianoNote = onNote;
   document.addEventListener('pointerdown', (e) => {
     const el = e.target.closest('[data-note]');
     if (!el) return;
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
-    press('pointer' + e.pointerId, +el.dataset.note);
+    pressKey('pointer' + e.pointerId, +el.dataset.note);
+  });
+  document.addEventListener('click', (e) => {
+    const key = e.target.closest('[data-note]');
+    if (key && e.detail === 0) {
+      pressKey('activate', Number(key.dataset.note));
+      releaseKey('activate');
+    }
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
     document.addEventListener(type, (e) => releaseKey('pointer' + e.pointerId));
@@ -299,13 +316,14 @@ export function bindKeyboard() {
       return;
     if (e.target.closest('[data-note]') && (e.key === ' ' || e.key === 'Enter')) {
       e.preventDefault();
-      if (!e.repeat) press('access' + e.code, +e.target.closest('[data-note]').dataset.note);
+      if (!e.repeat) pressKey('access' + e.code, +e.target.closest('[data-note]').dataset.note);
       return;
     }
     const i = shortcuts.indexOf(e.key.toLowerCase());
     if (i < 0) return;
     e.preventDefault();
-    if (!e.repeat) press('keyboard' + e.code, base + i);
+    if (!e.repeat)
+      pressKey('keyboard' + e.code, Number(document.querySelector('.keyboard').dataset.pianoBase) + i);
   });
   document.addEventListener('keyup', (e) => {
     releaseKey('keyboard' + e.code);

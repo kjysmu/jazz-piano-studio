@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { lessons, tracks } from '../studio/content/curriculum.js';
+import { lessons, tracks, sources } from '../studio/content/curriculum.js';
 import { firstEditionQuestions, questions } from '../studio/content/quizzes.js';
 import {
   checkInId,
@@ -66,6 +66,21 @@ test('every question has a unique prompt, four different choices and a playable 
   }
 });
 
+test('each workshop has a unique lesson address, specific readings and its own interpretation checks', () => {
+  const sourceIds = new Set(sources.map((source) => source.id));
+  assert.equal(sourceIds.size, sources.length);
+  assert.equal(lessonMap.size, lessons.length);
+  for (const lesson of lessons.filter((l) => l.workshop)) {
+    assert.ok(lesson.sources.length && lesson.scoreChecks.length >= 2, lesson.id);
+    for (const id of lesson.sources)
+      assert.ok(sourceIds.has(id) && lesson.readings[id].trim(), lesson.id + ' ' + id);
+    for (const check of lesson.scoreChecks) {
+      assert.ok(check.explanation.trim(), lesson.id);
+      assert.equal(new Set(check.choices).size, 4, lesson.id);
+    }
+  }
+});
+
 test('every lesson has at least 18 focused questions, written work and listening practice', () => {
   for (const lesson of lessons) {
     const filter = { track: lesson.track, lesson: lesson.id, format: 'all' };
@@ -118,7 +133,9 @@ test('lesson quizzes recommend piano work and account for completed lessons', ()
   assert.equal(recommendPractice(run, new Set([lesson.id])).route, 'lesson/' + samePath[1].id);
   assert.equal(recommendPractice(run, new Set(samePath.map((l) => l.id))).route, 'practice');
   const middle = samePath[3];
-  const middleIds = poolMatching({ ...defaultFilter, lesson: middle.id }).slice(0, 1).map((q) => q.id);
+  const middleIds = poolMatching({ ...defaultFilter, lesson: middle.id })
+    .slice(0, 1)
+    .map((q) => q.id);
   const later = recommendPractice(finishRun('lesson-' + middle.id, middleIds), new Set([middle.id]));
   assert.equal(later.route, 'lesson/' + samePath[4].id);
   const legacy = firstEditionQuestions[0];

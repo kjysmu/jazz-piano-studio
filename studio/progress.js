@@ -57,7 +57,7 @@ function valid(event) {
     !/^\d{4}-\d\d-\d\d$/.test(event.day)
   )
     return false;
-  if (event.type === 'answer') return typeof event.correct === 'boolean';
+  if (event.type === 'answer' || event.type === 'keyboard') return typeof event.correct === 'boolean';
   if (event.type === 'practice')
     return Number.isInteger(event.minutes) && event.minutes >= 1 && event.minutes <= 240;
   return event.type === 'lesson';

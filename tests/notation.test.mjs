@@ -6,6 +6,7 @@ import { questions } from '../studio/content/quizzes.js';
 import { questionScore } from '../studio/content/score-references.js';
 import { hit, midiForPitch, pitchForMidi } from '../studio/content/score-study.js';
 import { beatsPerBar, notate, passage } from '../studio/score-model.js';
+import { pianoExercise, pianoSkills, keyCycle } from '../studio/content/piano-exercises.js';
 
 const abcjs = createRequire(import.meta.url)('../studio/vendor/abcjs/abcjs-basic-min.js');
 const sortNotes = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
@@ -49,6 +50,16 @@ test('every lesson engraves the original pitches, attacks, durations and rests o
         lesson.scoreChecks.length >= 2 && lesson.steps.length === 3 && lesson.sources.length,
         lesson.id,
       );
+    }
+  }
+});
+
+test('all transposed piano cues and model answers engrave exactly as played', () => {
+  for (const skill of pianoSkills) {
+    for (const key of keyCycle) {
+      const ex = pianoExercise(skill, key);
+      verifyEngraving(ex.cue, skill.id + ' cue ' + key, 308, true);
+      verifyEngraving(ex.model, skill.id + ' model ' + key, 308);
     }
   }
 });
@@ -124,5 +135,33 @@ test('uneven meter retains the authored dotted-quarter group on either side of t
     assert.equal(lesson.example.events[index].beats, 1.5);
     const token = ranges.find((r) => r.event === index);
     assert.match(abc.slice(token.start, token.end), /3$/);
+  }
+});
+
+test('form sections cover each complete head and isolate the same events as the full score', () => {
+  for (const id of [
+    'minor-blues-low-water',
+    'abac-the-typesetter',
+    'footbridge-waltz-performance',
+    'market-after-dark-performance',
+  ]) {
+    const { example: score } = lessons.find((lesson) => lesson.id === id);
+    const length = beatsPerBar(score);
+    let nextBar = 1;
+    const events = [];
+    for (const { name, firstBar, lastBar } of score.sections) {
+      assert.ok(name.trim() && lastBar >= firstBar, id);
+      assert.equal(firstBar, nextBar, id);
+      const count = lastBar - firstBar + 1;
+      const selected = passage(score, firstBar - 1, 0, count);
+      assert.equal(
+        selected.events.reduce((n, e) => n + e.beats, 0),
+        length * count,
+        id,
+      );
+      events.push(...selected.events);
+      nextBar = lastBar + 1;
+    }
+    assert.deepEqual(events, score.events, id);
   }
 });

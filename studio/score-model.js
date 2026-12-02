@@ -14,10 +14,10 @@ export function beatsPerBar(score) {
   const [top, bottom] = (score.meter || '4/4').split('/').map(Number);
   return (top * 4) / bottom;
 }
-export function passage(score, bar = null, fromEvent = 0) {
+export function passage(score, bar = null, fromEvent = 0, barCount = 1) {
   const length = beatsPerBar(score),
     from = bar == null ? 0 : bar * length,
-    to = bar == null ? Infinity : from + length;
+    to = bar == null ? Infinity : from + length * barCount;
   const events = [],
     indices = [];
   let tick = 0;

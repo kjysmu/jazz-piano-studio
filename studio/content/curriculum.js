@@ -1,6 +1,9 @@
 import { hit, example } from './score-study.js';
 import { advancedPerformanceStudies } from './advanced-performance-studies.js';
 import { advancedHarmonyStudies } from './advanced-harmony-studies.js';
+import { workshopTheory, workshopTheorySources } from './workshop-foundations-harmony.js';
+import { workshopPerformance, workshopPerformanceSources } from './workshop-rhythm-repertoire.js';
+import { workshopLanguage, workshopLanguageSources } from './workshop-voicings-improvisation.js';
 
 export const tracks = [
   { id: "foundations", title: "Foundations", level: "Beginner", description: "Find your way around a lead sheet, hear chord qualities, and move a phrase into a new key." },
@@ -34,7 +37,8 @@ export const sources = [
   { id: "basie-guide", type: "web", title: "Count Basie: One O’Clock Jump", author: "Jazz in America · Herbie Hancock Institute of Jazz", detail: "Section B of the swing-era listening guide follows the 1937 recording chorus by chorus.", url: "https://jazzinamerica.org/pdf/lp4.pdf#page=10" },
   { id: "blue-note", type: "web", title: "Cannonball Adderley: Somethin’ Else", author: "Blue Note Records", detail: "The record label’s feature includes listening links and discusses the opening track, Autumn Leaves, and Hank Jones’s accompaniment.", url: "https://www.bluenote.com/spotlight/cannonball-adderley-somethin-else/" },
   { id: "miles-modal", type: "web", title: "Kind of Blue", author: "Miles Davis Official Site", detail: "Listen to So What and follow the shift in tonal center during the chorus.", url: "https://www.milesdavis.com/albums/kind-of-blue/" },
-  { id: "jazz-elements", type: "web", title: "The Elements of Jazz", author: "Jazz in America · Herbie Hancock Institute of Jazz", detail: "The student handout defines a chorus, head, vamp and common song forms and discusses musical conversation.", url: "https://www.jazzinamerica.org/pdf/11/handout2.pdf" }
+  { id: "jazz-elements", type: "web", title: "The Elements of Jazz", author: "Jazz in America · Herbie Hancock Institute of Jazz", detail: "The student handout defines a chorus, head, vamp and common song forms and discusses musical conversation.", url: "https://www.jazzinamerica.org/pdf/11/handout2.pdf" },
+  ...workshopTheorySources, ...workshopPerformanceSources, ...workshopLanguageSources
 ];
 
 const curriculum = [
@@ -665,9 +669,11 @@ for (const lesson of curriculum) {
   if (bassAndVoicing.has(lesson.id)) Object.assign(lesson.example, {staff:'grand',bassNotes:1});
 }
 const additionalStudies = [...advancedHarmonyStudies, ...advancedPerformanceStudies];
+const workshops = [...workshopTheory, ...workshopPerformance, ...workshopLanguage];
 export const lessons = tracks.flatMap(track => [
   ...curriculum.filter(l => l.track === track.id),
-  ...additionalStudies.filter(l => l.track === track.id).map(l=>({...l,extended:true}))
+  ...additionalStudies.filter(l => l.track === track.id).map(l=>({...l,extended:true})),
+  ...workshops.filter(l => l.track === track.id).map(l=>({...l,extended:true,workshop:true}))
 ]).map(({ reading, ...lesson }) => ({
   ...lesson,
   sources: Object.keys(reading),

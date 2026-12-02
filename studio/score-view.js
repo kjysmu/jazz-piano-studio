@@ -60,15 +60,32 @@ export function scoreChoice(id, score, description) {
   entries.set(id, { score, compact: true });
   return `<span class="score-answer"><span class="sr">${esc(description)}</span><span class="score-paper compact" data-score-paper="${esc(id)}" aria-hidden="true"></span></span>`;
 }
+export function updateEntryScore(el, score) {
+  const id = el.dataset.scorePaper;
+  entries.set(id, { score, compact: true });
+  delete el.dataset.width;
+  observer?.observe(el);
+  void drawPaper(el);
+}
 function measurePicker(id, score) {
   const beats = score.events.reduce((n, e) => n + e.beats, 0);
   const bars = Math.ceil(beats / beatsPerBar(score) - 0.000001);
   if (bars < 2) return '';
+  const selected = measures.get(id)?.value;
   const options = Array.from(
     { length: bars },
-    (_, i) => `<option value="${i}" ${measures.get(id) === i ? 'selected' : ''}>Bar ${i + 1}</option>`,
+    (_, i) => `<option value="${i}" ${selected === String(i) ? 'selected' : ''}>Bar ${i + 1}</option>`,
   ).join('');
-  return `<label class="measure-picker"><span>Passage</span><select data-score-measure aria-label="Practice passage"><option value="">Full score</option>${options}</select></label>`;
+  const sections = (score.sections || [])
+    .map(
+      ({ name, firstBar, lastBar }, i) =>
+        `<option value="section-${i}" ${selected === 'section-' + i ? 'selected' : ''}>${esc(name)} · bars ${firstBar}–${lastBar}</option>`,
+    )
+    .join('');
+  const choices = sections
+    ? `<optgroup label="Form sections">${sections}</optgroup><optgroup label="Individual bars">${options}</optgroup>`
+    : options;
+  return `<label class="measure-picker"><span>Passage</span><select data-score-measure aria-label="Practice passage"><option value="">Full score</option>${choices}</select></label>`;
 }
 const scoreLabels = {
   lesson: 'Piano score',
@@ -121,10 +138,13 @@ export function highlightScore(id, index) {
   const panel = box(id);
   if (!panel) return;
   for (const el of panel.querySelectorAll('.score-current')) el.classList.remove('score-current');
-  const filter = measures.has(id) ? '[data-score-bar="' + measures.get(id) + '"]' : '';
-  if (index != null)
-    for (const el of panel.querySelectorAll('[data-score-event="' + index + '"]' + filter))
+  if (index == null) return;
+  const selection = measures.get(id);
+  for (const el of panel.querySelectorAll('[data-score-event="' + index + '"]')) {
+    const bar = Number(el.dataset.scoreBar);
+    if (!selection || (bar >= selection.start && bar < selection.start + selection.count))
       el.classList.add('score-current');
+  }
 }
 function controls(id) {
   const button = box(id)?.querySelector('[data-score-action="play"]');
@@ -148,7 +168,8 @@ async function startScore(id, start = 0) {
     controls(id);
   };
   try {
-    const part = passage(entry.score, measures.get(id), start);
+    const selection = measures.get(id);
+    const part = passage(entry.score, selection?.start, start, selection?.count);
     await playSequence(
       { ...entry.score, bpm: entry.score.bpm * rate, events: part.events },
       {
@@ -197,8 +218,17 @@ export function scoreClick(target) {
 export function scoreRate(target) {
   if (target.matches('[data-score-measure]')) {
     const id = target.closest('[data-score-id]').dataset.scoreId;
-    if (target.value === '') measures.delete(id);
-    else measures.set(id, Number(target.value));
+    const value = target.value;
+    if (value === '') measures.delete(id);
+    else if (value.startsWith('section-')) {
+      const section = entries.get(id)?.score.sections?.[Number(value.slice(8))];
+      if (!section) return true;
+      measures.set(id, {
+        value,
+        start: section.firstBar - 1,
+        count: section.lastBar - section.firstBar + 1,
+      });
+    } else measures.set(id, { value, start: Number(value), count: 1 });
     if (active?.id === id) void startScore(id);
     return true;
   }
