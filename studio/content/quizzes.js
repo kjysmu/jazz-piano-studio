@@ -6,22 +6,16 @@
 // Ensemble vocabulary, forms, introductions and endings:
 // https://www.jazzinamerica.org/pdf/11/handout2.pdf
 
+import { makeQuestion } from './study-question.js';
+import { checkInQuestions } from './check-in.js';
+import { foundationsHarmony } from './foundations-harmony.js';
+import { voicingsImprovisation } from './voicings-improvisation.js';
+import { rhythmRepertoire } from './rhythm-repertoire.js';
+
 export const questions = [];
 
-// Keep the answer order stable for a saved question, even if another question is added later.
 function add(track, slug, prompt, options, explanation, audio) {
-  const id = `${track}-${slug}`;
-  let seed = 2166136261;
-  for (const letter of id) seed = Math.imul(seed ^ letter.charCodeAt(0), 16777619) >>> 0;
-  const choices = [...options];
-  for (let index = choices.length - 1; index > 0; index--) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    const pick = Math.floor((seed / 4294967296) * (index + 1));
-    [choices[index], choices[pick]] = [choices[pick], choices[index]];
-  }
-  const entry = { id, track, prompt, choices, answer: choices.indexOf(options[0]), explanation };
-  if (audio) entry.audio = audio;
-  questions.push(entry);
+  questions.push(makeQuestion(`${track}-${slug}`, track, prompt, options, explanation, audio));
 }
 
 function study(track, ...items) {
@@ -636,3 +630,7 @@ for (const [index,form] of forms.entries()) {
     options, `${description}. Trace ${[...form].join(' – ')} while replaying the clip, pointing to one letter per phrase.`,
     clip(96,events));
 }
+
+// Old daily sets can be reconstructed from their original question order.
+export const firstEditionQuestions = questions.slice();
+questions.push(...checkInQuestions, ...foundationsHarmony, ...voicingsImprovisation, ...rhythmRepertoire);

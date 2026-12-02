@@ -1,142 +1,159 @@
 import { questions } from './content/quizzes.js';
-import { tracks } from './content/curriculum.js';
 import { accountKey, addEvent, getStats } from './progress.js';
-import { icon, esc, link, pageHead, plural, dateKey } from './ui.js';
+import { icon, esc, link, pageHead, dateKey, toast } from './ui.js';
 import { playSequence, stopSequence } from './audio.js';
 import { getTrack, missingPage } from './learning.js';
+import { getQuizLength } from './quiz-lobby.js';
+import {
+  checkInId,
+  checkInIds,
+  dailyQuestionIds,
+  latestAnswers,
+  lessonById,
+  parseSet,
+  pathScores,
+  poolMatching,
+  practiceQuestions,
+  questionById,
+  recommendPractice,
+  recordedChoices,
+} from './quiz-planner.js';
 
-const questionById = new Map(questions.map((q) => [q.id, q]));
 const runs = new Map();
-let length = 10,
-  playing = false;
-try {
-  length = Number(sessionStorage.getItem('offbeat-quiz-length')) || 10;
-} catch {}
-export function setQuizLength(value) {
-  length = [5, 10, 20].includes(+value) ? +value : 10;
-  try {
-    sessionStorage.setItem('offbeat-quiz-length', String(length));
-  } catch {}
-}
+let playing = false;
 const labels = {
+  'check-in': 'Practice check-in',
   daily: 'Daily five',
   mixed: 'Mixed practice',
   listening: 'Ear training',
   review: 'Missed questions',
 };
-const modeLabel = (mode) => labels[mode] || getTrack(mode)?.title;
-function shuffled(items, random = Math.random) {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-function seeded(seed) {
-  let n = 2166136261;
-  for (const c of seed) n = Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0;
-  return () => {
-    n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
-    return n / 4294967296;
-  };
-}
-function poolFor(mode) {
-  if (mode === 'mixed' || mode === 'daily') return questions;
-  if (mode === 'listening') return questions.filter((q) => q.audio);
-  if (mode === 'review') {
-    const missed = getStats().mistakes;
-    return questions.filter((q) => missed.has(q.id));
-  }
-  return questions.filter((q) => q.track === mode);
-}
-const daySeed = () => dateKey();
-function choose(mode, pool, n) {
-  const random = mode === 'daily' ? seeded(daySeed()) : Math.random;
-  if (mode !== 'daily' && mode !== 'mixed') return shuffled(pool, random).slice(0, n);
-  const buckets = shuffled(tracks, random).map((t) =>
-    shuffled(
-      pool.filter((q) => q.track === t.id),
-      random,
-    ),
-  );
-  const result = [];
-  while (result.length < n && buckets.some((g) => g.length)) {
-    for (const group of buckets) {
-      if (group.length && result.length < n) result.push(group.pop());
-    }
-  }
-  return result;
+const isChoice = (value) => Number.isInteger(value) && value >= 0 && value < 4;
+function modeLabel(mode) {
+  if (Object.hasOwn(labels, mode)) return labels[mode];
+  if (mode.startsWith('lesson-')) return lessonById.get(mode.slice(7))?.title;
+  const filter = parseSet(mode);
+  if (filter)
+    return lessonById.get(filter.lesson)?.title || getTrack(filter.track)?.title || 'Custom practice';
+  return getTrack(mode)?.title;
 }
 function key(mode) {
-  return `offbeat-quiz:${accountKey()}:${mode}${mode === 'daily' ? ':' + daySeed() : ''}`;
+  return `offbeat-quiz:${accountKey()}:${mode}${mode === 'daily' ? ':' + dateKey() : ''}`;
 }
 function remember(run) {
-  runs.set(key(run.mode), run);
+  const name = key(run.mode);
+  runs.set(name, run);
   try {
-    sessionStorage.setItem(key(run.mode), JSON.stringify(run));
+    sessionStorage.setItem(name, JSON.stringify(run));
   } catch {}
 }
-function getRun(mode, fresh = false) {
-  let r = runs.get(key(mode));
+function forget(mode) {
+  const name = key(mode);
+  runs.delete(name);
+  try {
+    sessionStorage.removeItem(name);
+  } catch {}
+}
+function savedRun(mode) {
+  const name = key(mode);
+  let r = runs.get(name);
   if (!r) {
     try {
-      r = JSON.parse(sessionStorage.getItem(key(mode)));
+      r = JSON.parse(sessionStorage.getItem(name));
     } catch {}
   }
-  const reusable =
-    !fresh && r?.mode === mode && r.ids?.length && r.ids.every((id) => questionById.has(id));
-  if (!reusable) {
-    const pool = poolFor(mode),
-      ids = choose(mode, pool, Math.min(pool.length, mode === 'daily' ? 5 : length)).map((q) => q.id);
-    if (!ids.length) {
-      runs.delete(key(mode));
-      try {
-        sessionStorage.removeItem(key(mode));
-      } catch {}
-      return null;
-    }
-    r = {
-      mode,
-      id: mode === 'daily' ? 'daily-' + daySeed() : crypto.randomUUID(),
-      ids,
-      index: 0,
-      chosen: null,
-      answers: [],
-      done: false,
-    };
-  }
-  if (mode === 'daily' && !r.done) {
-    const data = new Map(
-      getStats()
-        .list.filter((e) => e.type === 'answer')
-        .map((e) => [e.id, e]),
-    );
-    const previous = r.answers.length;
-    for (const id of r.ids.slice(previous)) {
-      const event = data.get(`quiz-${r.id}-${id}`);
-      if (!event || !Number.isInteger(event.choice)) break;
-      r.answers.push(event.choice);
-    }
-    if (r.answers.length > previous) {
-      r.index = Math.min(r.answers.length, r.ids.length - 1);
-      r.done = r.answers.length === r.ids.length;
-      r.chosen = null;
-    }
-  }
-  remember(r);
+  if (
+    r?.mode !== mode ||
+    typeof r.id !== 'string' ||
+    !Array.isArray(r.ids) ||
+    !r.ids.length ||
+    !r.ids.every((id) => questionById.has(id)) ||
+    !Array.isArray(r.answers) ||
+    !Number.isInteger(r.index) ||
+    r.index < 0 ||
+    r.index >= r.ids.length ||
+    (r.done && !r.ids.every((_, i) => isChoice(r.answers[i])))
+  )
+    return null;
+  if (!isChoice(r.chosen)) r.chosen = null;
   return r;
 }
-const modeCard = (mode, heading, copy, glyph, tone) =>
-  `<a class="panel mode-card" href="#/quiz/${mode}"><div class="quick-icon ${tone}">${icon(glyph, 24)}</div><h2>${heading}</h2><p>${copy}</p></a>`;
-export function quizRoom() {
-  const { mistakes } = getStats(),
-    listen = questions.filter((q) => q.audio).length;
-  return `${pageHead('Quiz room', `${questions.length} questions on jazz piano, including ${listen} listening exercises. Every answer comes with an explanation.`)}<div class="quiz-banner"><div><span class="eyebrow">Daily practice</span><h2>Daily five</h2><p>Five questions across five different paths. A new set each day.</p></div>${link('quiz/daily', 'Open daily five', 'button light', 'play')}</div><div class="section-head"><h2>Practice your way</h2><label class="inline-select">Set length <select id="quiz-length">${[5, 10, 20].map((n) => `<option value="${n}" ${n === length ? 'selected' : ''}>${n} questions</option>`).join('')}</select></label></div><div class="mode-grid">${modeCard('mixed', 'Mixed practice', 'Work through a balanced mix of topics.', 'quiz', 'rose')}${modeCard('listening', 'Ear training', 'Listen to a phrase or chord before answering.', 'headphones', 'gold')}${modeCard('review', 'Missed questions', mistakes.size ? plural(mistakes.size, 'question') + ' ready to review.' : 'Your next missed question will appear here.', 'repeat', 'green')}</div><div class="section-head"><h2>Practice by path</h2></div><div class="topic-grid">${tracks.map((t) => `<a class="panel topic-card" href="#/quiz/${t.id}"><img src="./assets/path-${t.id}.webp" alt="" width="75" height="60"><div><strong>${esc(t.title)}</strong><small>${plural(questions.filter((q) => q.track === t.id).length, 'question')}</small></div></a>`).join('')}</div>`;
+function openPool(mode, stats, filter) {
+  if (filter) return poolMatching(filter);
+  if (mode === 'mixed') return questions;
+  if (mode === 'listening') return questions.filter((q) => q.audio);
+  if (mode === 'review') return questions.filter((q) => stats.mistakes.has(q.id));
+  if (mode.startsWith('lesson-')) return questions.filter((q) => q.lesson === mode.slice(7));
+  return questions.filter((q) => q.track === mode);
+}
+function getRun(mode, fresh = false) {
+  let run = fresh ? null : savedRun(mode);
+  const fixed = mode === 'daily' || mode === 'check-in';
+  if (run && !fixed) return run;
+  const stats = getStats();
+  let ids, id;
+  if (fixed) {
+    const today = dateKey();
+    ids = mode === 'daily' ? dailyQuestionIds(today, stats.list, run?.ids) : checkInIds;
+    id = mode === 'daily' ? 'daily-' + today : checkInId;
+    if (
+      run &&
+      (run.id !== id || run.ids.length !== ids.length || ids.some((qid, i) => run.ids[i] !== qid))
+    )
+      run = null;
+  } else {
+    const filter = parseSet(mode),
+      pool = openPool(mode, stats, filter);
+    const balanceTracks =
+      mode === 'mixed' || mode === 'listening' || (filter?.track === 'all' && filter.lesson === 'all');
+    ids = practiceQuestions(
+      pool,
+      filter?.count || getQuizLength(),
+      latestAnswers(stats.list),
+      balanceTracks,
+    );
+    if (!ids.length) {
+      forget(mode);
+      return null;
+    }
+    id = crypto.randomUUID();
+  }
+  if (!run) run = { mode, id, ids, index: 0, chosen: null, answers: [], done: false };
+  if (fixed) {
+    const choices = recordedChoices(id, ids, stats.list);
+    let gained = false;
+    ids.forEach((qid, i) => {
+      if (!choices.has(qid)) return;
+      if (!isChoice(run.answers[i])) gained = true;
+      run.answers[i] = choices.get(qid);
+    });
+    if (gained) {
+      const next = ids.findIndex((_, i) => !isChoice(run.answers[i]));
+      run.done = next < 0;
+      run.index = run.done ? ids.length - 1 : next;
+      run.chosen = null;
+    }
+  }
+  remember(run);
+  return run;
+}
+export function prepareQuickSet(mode) {
+  if (savedRun(mode)?.done || (mode === 'review' && !getStats().mistakes.size)) forget(mode);
+}
+export function startBuiltSet(mode) {
+  if (mode && parseSet(mode) && getRun(mode, true)) location.hash = '/quiz/' + mode;
+}
+function relatedReading(q) {
+  const lesson = lessonById.get(q.lesson);
+  return lesson
+    ? link('lesson/' + lesson.id, 'Review lesson · ' + lesson.title, 'text-link')
+    : link('path/' + q.track, 'Review path · ' + getTrack(q.track).title, 'text-link');
 }
 export function quizPage(mode) {
   if (!modeLabel(mode)) return missingPage();
   const r = getRun(mode);
+  if (!r && mode !== 'review')
+    return `${pageHead('No matching questions', 'Choose a different lesson or format in the quiz room.')}${link('quizzes', 'Build another set', 'button primary')}`;
   if (!r)
     return `${pageHead(modeLabel(mode))}<div class="panel quiz-empty"><div class="quick-icon green">${icon('dotcheck', 25)}</div><h2>Your review list is clear</h2><p>When you miss a question it goes into this list. A correct answer clears it.</p>${link('quizzes', 'Choose a quiz', 'button primary')}</div>`;
   if (r.done) return results(r);
@@ -144,7 +161,7 @@ export function quizPage(mode) {
     graded = Number.isInteger(r.answers[r.index]),
     selected = graded ? r.answers[r.index] : r.chosen;
   const correct = selected === q.answer;
-  return `<div class="quiz-focus"><div class="section-head quiz-top"><a class="text-link" href="#/quizzes">Quiz room</a><span class="eyebrow">${esc(modeLabel(mode))}</span></div><div class="panel question-card"><div class="question-meta"><span class="eyebrow accent">Question ${r.index + 1} of ${r.ids.length}</span><span>${esc(getTrack(q.track).title)}</span></div><div class="quiz-line"><span style="width:${(100 * (r.index + 1)) / r.ids.length}%"></span></div><h1>${esc(q.prompt)}</h1>${q.audio ? `<button class="button secondary clip-button" data-action="quiz-audio">${icon(playing ? 'stop' : 'volume', 17)} ${playing ? 'Stop audio' : 'Play audio'}</button>` : ''}<div class="answer-list" role="group" aria-label="Answer choices">${q.choices
+  return `<div class="quiz-focus"><div class="section-head quiz-top"><a class="text-link" href="#/quizzes">Quiz room</a><span class="eyebrow">${esc(modeLabel(mode))}</span></div><div class="panel question-card" data-item="${esc(q.id)}" data-run="${esc(r.id)}"><div class="question-meta"><span class="eyebrow accent">Question ${r.index + 1} of ${r.ids.length}</span><span>${esc(getTrack(q.track).title)}</span></div><div class="quiz-line"><span style="width:${(100 * (r.index + 1)) / r.ids.length}%"></span></div><h1>${esc(q.prompt)}</h1>${q.audio ? `<button class="button secondary clip-button" data-action="quiz-audio">${icon(playing ? 'stop' : 'volume', 17)} ${playing ? 'Stop audio' : 'Play audio'}</button>` : ''}<div class="answer-list" role="group" aria-label="Answer choices">${q.choices
     .map((c, i) => {
       const state = graded
         ? i === q.answer
@@ -159,17 +176,35 @@ export function quizPage(mode) {
     })
     .join(
       '',
-    )}</div>${graded ? `<div class="feedback ${correct ? 'right' : 'wrong'}" role="status"><strong>${correct ? 'Correct.' : 'Correct answer: ' + esc(q.choices[q.answer])}</strong><p>${esc(q.explanation)}</p></div>` : ''}<div class="question-foot">${graded ? `<button class="button primary" data-action="quiz-next">${r.index === r.ids.length - 1 ? 'See results' : 'Next question'}</button>` : `<button class="button primary" data-action="quiz-check" ${selected === null ? 'disabled' : ''}>Check answer</button>`}</div></div></div>`;
+    )}</div>${graded ? `<div class="feedback ${correct ? 'right' : 'wrong'}" role="status"><strong>${correct ? 'Correct.' : 'Correct answer: ' + esc(q.choices[q.answer])}</strong><p>${esc(q.explanation)}</p>${relatedReading(q)}</div>` : ''}<div class="question-foot">${graded ? `<button class="button primary" data-action="quiz-next">${r.index === r.ids.length - 1 ? 'See results' : 'Next question'}</button>` : `<button class="button primary" data-action="quiz-check" ${selected === null ? 'disabled' : ''}>Check answer</button>`}</div></div></div>`;
 }
 function results(r) {
-  const score = r.ids.filter((id, i) => questionById.get(id).answer === r.answers[i]).length;
-  return `<div class="quiz-focus"><div class="panel results"><span class="quick-icon rose">${icon('vinyl', 28)}</span><span class="eyebrow accent">${esc(modeLabel(r.mode))} complete</span><h1>${score} <em>of</em> ${r.ids.length} correct</h1><p>Your answers are in your practice log.</p><div class="actions">${r.mode === 'daily' ? link('quiz/mixed', 'Practice another set', 'button primary') : `<button class="button primary" data-action="quiz-fresh">Start another set</button>`}${link('progress', 'View my progress', 'button secondary')}</div></div><section class="panel pane"><h2>Answer review</h2>${r.ids
-    .map((id, i) => {
-      const q = questionById.get(id),
-        right = q.answer === r.answers[i];
-      return `<details class="answer-review"><summary><span class="review-status ${right ? 'right' : 'wrong'}">${icon(right ? 'check' : 'x', 16)}</span>${esc(q.prompt)}</summary><div><p><strong>Your answer</strong> ${esc(q.choices[r.answers[i]])}</p>${right ? '' : `<p><strong>Correct answer</strong> ${esc(q.choices[q.answer])}</p>`}<p>${esc(q.explanation)}</p></div></details>`;
-    })
-    .join('')}</section></div>`;
+  const scores = pathScores(r),
+    stats = getStats();
+  const score = scores.reduce((n, path) => n + path.correct, 0);
+  const next = recommendPractice(r, stats.done);
+  const again = ['daily', 'check-in'].includes(r.mode)
+    ? '<a class="button secondary" data-open-quiz="mixed" href="#/quiz/mixed">Practice another set</a>'
+    : '<button class="button secondary" data-action="quiz-fresh">Start another set</button>';
+  const breakdown =
+    scores.length > 1
+      ? `<section class="panel pane score-panel"><h2>Results by path</h2><ul>${scores
+          .map(
+            ({ track, correct, total }) =>
+              `<li><span>${esc(track.title)}</span><div class="score-bar" aria-hidden="true"><i style="width:${(100 * correct) / total}%"></i></div><strong>${correct} / ${total}</strong></li>`,
+          )
+          .join('')}</ul></section>`
+      : '';
+  return `<div class="quiz-focus"><div class="panel results"><span class="quick-icon rose">${icon('vinyl', 28)}</span><span class="eyebrow accent">${esc(modeLabel(r.mode))} complete</span><h1>${score} <em>of</em> ${r.ids.length} correct</h1>
+    <p>Your answers are in your practice log.</p><div class="actions">${again}${link('progress', 'View my progress', 'text-link')}</div></div>
+    <section class="next-study"><span class="eyebrow accent">Your next step</span><h2>${esc(next.title)}</h2><p>${esc(next.reason)} ${esc(next.detail)}</p>${link(next.route, next.action, 'button primary', next.route === 'practice' ? 'piano' : 'book')}</section>
+    ${breakdown}<section class="panel pane"><h2>Answer review</h2>${r.ids
+      .map((id, i) => {
+        const q = questionById.get(id),
+          right = q.answer === r.answers[i];
+        return `<details class="answer-review"><summary><span class="review-status ${right ? 'right' : 'wrong'}">${icon(right ? 'check' : 'x', 16)}</span>${esc(q.prompt)}</summary><div><p><strong>Your answer</strong> ${esc(q.choices[r.answers[i]])}</p>${right ? '' : `<p><strong>Correct answer</strong> ${esc(q.choices[q.answer])}</p>`}<p>${esc(q.explanation)}</p>${relatedReading(q)}</div></details>`;
+      })
+      .join('')}</section></div>`;
 }
 export function resetQuizAudio() {
   playing = false;
@@ -178,6 +213,13 @@ export function quizAction(action, value, mode, redraw) {
   const r = getRun(mode);
   if (!r) return;
   const q = questionById.get(r.ids[r.index]);
+  const shown = document.querySelector('.question-card');
+  if (shown && (shown.dataset.run !== r.id || shown.dataset.item !== q.id || r.done)) {
+    stopSequence();
+    resetQuizAudio();
+    redraw();
+    return;
+  }
   if (action === 'quiz-audio' && q.audio) {
     if (playing) {
       stopSequence();
@@ -198,23 +240,17 @@ export function quizAction(action, value, mode, redraw) {
     }).catch(() => {
       playing = false;
       update();
+      toast('Audio could not start in this browser.');
     });
     return;
   }
-  if (action === 'quiz-choice' && !r.done && r.answers[r.index] === undefined) r.chosen = Number(value);
-  if (
-    action === 'quiz-check' &&
-    !r.done &&
-    Number.isInteger(r.chosen) &&
-    r.answers[r.index] === undefined
-  ) {
-    r.answers[r.index] = r.chosen;
-    addEvent(
-      'answer',
-      q.id,
-      { correct: r.chosen === q.answer, choice: r.chosen },
-      `quiz-${r.id}-${q.id}`,
-    );
+  if (action === 'quiz-choice' && !r.done && !isChoice(r.answers[r.index]) && isChoice(Number(value)))
+    r.chosen = Number(value);
+  if (action === 'quiz-check' && !r.done && isChoice(r.chosen) && !isChoice(r.answers[r.index])) {
+    const extra = { correct: r.chosen === q.answer, choice: r.chosen };
+    if (mode === 'daily') extra.setIds = r.ids;
+    const recorded = addEvent('answer', q.id, extra, `quiz-${r.id}-${q.id}`);
+    r.answers[r.index] = isChoice(recorded.choice) ? recorded.choice : r.chosen;
   }
   if (action === 'quiz-next' && !r.done && Number.isInteger(r.answers[r.index])) {
     stopSequence();

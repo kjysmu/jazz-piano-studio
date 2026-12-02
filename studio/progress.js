@@ -290,9 +290,9 @@ window.addEventListener('storage', ({ key, newValue }) => {
   if (valid(row?.event)) {
     const changed = !records.has(row.event.id);
     records.set(row.event.id, row);
-    if (changed) notify('activity');
+    if (changed) notify('remote');
   } else {
     records.delete(key.slice(eventPrefix(accountKey()).length));
-    notify('activity');
+    notify('remote');
   }
 });

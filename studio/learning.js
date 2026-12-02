@@ -1,5 +1,6 @@
 import { tracks, lessons, sources } from './content/curriculum.js';
 import { questions } from './content/quizzes.js';
+import { questionById, latestAnswers, checkInId, checkInIds, recordedChoices } from './quiz-planner.js';
 import { getStats, thisWeek, account, syncState } from './progress.js';
 import { icon, esc, link, meter, pageHead, plural, dateKey } from './ui.js';
 
@@ -40,6 +41,7 @@ function quickLink(route, name, body, glyph, tone) {
 }
 export function overview() {
   const stats = getStats();
+  const checked = recordedChoices(checkInId, checkInIds, stats.list).size;
   const next = lessons.find((l) => !stats.done.has(l.id)) || lessons[0];
   const featured = getTrack(next.track),
     all = trackLessons(featured.id);
@@ -54,7 +56,7 @@ export function overview() {
       .slice(0, 3)
       .map((t) => pathCard(t, stats.done))
       .join('')}</div></section>
-    <section class="dash-section"><div class="section-head"><h2>Quick practice</h2></div><div class="quick-grid">${quickLink('quiz/daily', 'Daily five', 'Five questions from across the studio', 'quiz', 'rose')}${quickLink('quiz/listening', 'Ear training', 'Identify what you hear on the piano', 'headphones', 'gold')}${quickLink('practice', 'Practice room', 'Play progressions in all twelve keys', 'piano', 'green')}</div></section>`;
+    <section class="dash-section"><div class="section-head"><h2>Quick practice</h2></div><div class="quick-grid studio-shortcuts">${quickLink('quiz/check-in', checked === checkInIds.length ? 'Your check-in results' : 'Practice check-in', checked === checkInIds.length ? 'Revisit your recommended next step' : 'Find your next lesson in 12 questions', 'target', 'green')}${quickLink('quiz/daily', 'Daily five', 'Five questions from across the studio', 'quiz', 'rose')}${quickLink('quiz/listening', 'Ear training', 'Identify what you hear on the piano', 'headphones', 'gold')}${quickLink('practice', 'Practice room', 'Play progressions in all twelve keys', 'piano', 'green')}</div></section>`;
 }
 export function pathsPage() {
   const { done } = getStats();
@@ -67,7 +69,7 @@ export function pathPage(id) {
     { done } = getStats();
   const completed = all.filter((l) => done.has(l.id)).length,
     next = all.find((l) => !done.has(l.id)) || all[0];
-  return `<div class="path-intro panel"><div class="path-intro-copy"><span class="eyebrow accent">Learning path ${pathNum(track)} · ${esc(track.level)}</span><h1>${esc(track.title)}</h1><p>${esc(track.description)}</p><div class="meta-line">${icon('book', 16)} ${plural(all.length, 'lesson')} <span>·</span> ${icon('time', 16)} ${all.reduce((n, l) => n + l.minutes, 0)} min</div>${link('lesson/' + next.id, completed ? (completed === all.length ? 'Revisit the path' : 'Continue learning') : 'Start this path', 'button primary', 'play')}</div><img src="./assets/path-${id}.webp" alt="" width="720" height="352"></div>
+  return `<div class="path-intro panel"><div class="path-intro-copy"><span class="eyebrow accent">Learning path ${pathNum(track)} · ${esc(track.level)}</span><h1>${esc(track.title)}</h1><p>${esc(track.description)}</p><div class="meta-line">${icon('book', 16)} ${plural(all.length, 'lesson')} <span>·</span> ${icon('time', 16)} ${all.reduce((n, l) => n + l.minutes, 0)} min</div><div class="actions">${link('lesson/' + next.id, completed ? (completed === all.length ? 'Revisit the path' : 'Continue learning') : 'Start this path', 'button primary', 'play')}<a class="button secondary" data-open-quiz="${track.id}" href="#/quiz/${track.id}">${icon('quiz', 16)} Take a path quiz</a></div></div><img src="./assets/path-${id}.webp" alt="" width="720" height="352"></div>
   <div class="section-head"><h2>Lessons in this path</h2><span class="muted">${completed} of ${all.length} complete</span></div><div class="panel lesson-list">${all.map((l, i) => `<a href="#/lesson/${l.id}" class="lesson-row"><span class="lesson-number ${done.has(l.id) ? 'complete' : ''}">${done.has(l.id) ? icon('check') : String(i + 1).padStart(2, '0')}</span><div><h3>${esc(l.title)}</h3><p>${esc(l.summary)}</p></div><span class="lesson-time">${icon('time', 15)} ${l.minutes} min</span></a>`).join('')}</div>`;
 }
 function readingLink(s) {
@@ -87,7 +89,7 @@ export function lessonPage(id) {
   return `<div class="lesson-layout"><article class="lesson-article"><a class="eyebrow accent kicker-link" href="#/path/${track.id}">${esc(track.title)} · Lesson ${index + 1} of ${all.length}</a><h1>${esc(l.title)}</h1><p class="lede">${esc(l.summary)}</p><div class="meta-line">${icon('time', 16)} ${l.minutes} min <span>·</span> ${icon('piano', 16)} At the piano</div><div class="prose">${l.explanation.map((s) => `<p>${esc(s)}</p>`).join('')}</div>
     <section class="example-box"><span class="eyebrow accent">Listening example</span><h2>${esc(l.example.title)}</h2><p>${esc(l.example.description)}</p><div class="note-strip">${l.example.events.map((e, i) => `<span data-example-step="${i}">${esc(e.label || 'Rest')}</span>`).join('')}</div><div class="play-controls"><button class="button primary" data-action="lesson-play" data-lesson="${l.id}">${icon('play', 15)} Play example</button><span>${icon('tempo', 15)} ${l.example.bpm} BPM</span></div></section>
     <section><h2>At the keys</h2><ol class="drill">${l.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></section>
-    <section class="mastery"><span class="eyebrow accent">Mastery check</span><p>${esc(l.check)}</p><div class="actions"><button type="button" class="button ${done.has(id) ? 'secondary' : 'primary'}" data-action="complete-lesson" data-lesson="${l.id}" ${done.has(id) ? 'disabled' : ''}>${icon('check', 17)} ${done.has(id) ? 'Lesson completed' : 'Mark lesson complete'}</button>${done.has(id) ? link(next ? 'lesson/' + next.id : 'quiz/' + track.id, next ? 'Next lesson' : 'Take the path quiz', 'button secondary') : ''}</div></section>
+    <section class="mastery"><span class="eyebrow accent">Mastery check</span><p>${esc(l.check)}</p><div class="actions"><button type="button" class="button ${done.has(id) ? 'secondary' : 'primary'}" data-action="complete-lesson" data-lesson="${l.id}" ${done.has(id) ? 'disabled' : ''}>${icon('check', 17)} ${done.has(id) ? 'Lesson completed' : 'Mark lesson complete'}</button><a class="button secondary" href="#/quiz/lesson-${l.id}" data-open-quiz="lesson-${l.id}">${icon('quiz', 16)} Practice this lesson</a>${done.has(id) ? link(next ? 'lesson/' + next.id : 'quiz/' + track.id, next ? 'Next lesson' : 'Take the path quiz', 'button secondary') : ''}</div></section>
     <section class="readings"><h2>Further reading</h2>${refs.map((s) => `<div>${readingLink(s)}<small>${esc(s.author)} · ${esc(l.readings?.[s.id] || l.reading?.[s.id] || s.detail)}</small></div>`).join('')}</section></article>
     <aside class="panel syllabus"><span class="eyebrow accent">In this path</span><h2>${esc(track.title)}</h2>${meter(all.filter((v) => done.has(v.id)).length, all.length)}<ol>${all.map((v, i) => `<li><a href="#/lesson/${v.id}" ${v.id === id ? 'aria-current="page"' : ''}><span>${done.has(v.id) ? icon('check', 14) : i + 1}</span>${esc(v.title)}</a></li>`).join('')}</ol>${link('quiz/' + track.id, 'Practice with a quiz', 'text-link')}</aside></div>`;
 }
@@ -114,12 +116,25 @@ export function updateLibrary() {
         .join('')
     : '<p class="panel empty-state">No sources match your search.</p>';
 }
+function bankCoverage(stats) {
+  const history = latestAnswers(stats.list);
+  const checked = recordedChoices(checkInId, checkInIds, stats.list).size;
+  const rows = tracks.map((track) => {
+    const pool = questions.filter((q) => q.track === track.id);
+    const tried = pool.reduce((n, q) => n + Number(history.has(q.id)), 0);
+    return `<a class="track-meter" href="#/quiz/${track.id}" data-open-quiz="${track.id}"><span>${esc(track.title)}<small>${tried} / ${pool.length}</small></span>${meter(tried, pool.length, track.title + ' questions tried')}</a>`;
+  });
+  return `<section class="panel pane bank-coverage">
+    <div class="split-head"><div><h2>Quiz bank coverage</h2><p>${history.size.toLocaleString('en-US')} of ${questions.length.toLocaleString('en-US')} distinct questions tried.</p></div>
+    ${link('quiz/check-in', checked === checkInIds.length ? 'View check-in results' : checked ? 'Resume check-in' : 'Find my next lesson', 'text-link')}</div>
+    <div class="coverage-grid">${rows.join('')}</div>
+  </section>`;
+}
 export function progressPage() {
   const s = getStats(),
     stat = (n, label, glyph, tone) =>
       `<div class="panel metric"><span class="stat-icon ${tone}">${icon(glyph, 19)}</span><strong>${n}</strong><span>${label}</span></div>`;
   const latest = s.list.slice(-10).reverse();
-  const questionById = new Map(questions.map((q) => [q.id, q]));
   return `${pageHead('My progress', account ? syncState : 'Your guest progress is saved in this browser. Sign in to carry it to another device.')}<div class="metrics">${stat(s.done.size + '/' + lessons.length, 'Lessons completed', 'book', 'rose')}${stat(s.accuracy === null ? '—' : s.accuracy + '%', 'Quiz accuracy', 'target', 'gold')}${stat(s.minutes, 'Practice minutes', 'piano', 'green')}${stat(s.streak, 'Day streak', 'flame', 'rose')}</div><div class="progress-grid"><section class="panel pane"><h2>Learning paths</h2>${tracks
     .map((t) => {
       const ls = trackLessons(t.id),
@@ -128,7 +143,7 @@ export function progressPage() {
     })
     .join(
       '',
-    )}</section><div class="stack"><section class="panel pane"><h2>Practice calendar</h2>${weekStrip(s)}</section><section class="panel pane"><span class="eyebrow accent">Quiz review</span><h2>Missed questions</h2><p>${s.mistakes.size ? plural(s.mistakes.size, 'question') + ' ready to revisit.' : 'Questions you miss will appear here.'}</p>${link(s.mistakes.size ? 'quiz/review' : 'quizzes', s.mistakes.size ? 'Review mistakes' : 'Open quiz room', 'button secondary', 'quiz')}</section></div></div><section class="panel pane activity"><h2>Recent activity</h2>${
+    )}</section><div class="stack"><section class="panel pane"><h2>Practice calendar</h2>${weekStrip(s)}</section><section class="panel pane"><span class="eyebrow accent">Quiz review</span><h2>Missed questions</h2><p>${s.mistakes.size ? plural(s.mistakes.size, 'question') + ' ready to revisit.' : 'Questions you miss will appear here.'}</p>${link(s.mistakes.size ? 'quiz/review' : 'quizzes', s.mistakes.size ? 'Review mistakes' : 'Open quiz room', 'button secondary', 'quiz')}</section></div></div>${bankCoverage(s)}<section class="panel pane activity"><h2>Recent activity</h2>${
     latest.length
       ? latest
           .map((e) => {

@@ -2201,3 +2201,338 @@ select {
     height: 22px;
   }
 }
+
+.studio-shortcuts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.quiz-feature-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(225px, 1fr);
+  gap: 18px;
+}
+.checkin-feature {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 229px;
+  padding: clamp(23px, 2.8vw, 38px);
+  border-radius: 10px;
+  background: #4c2634;
+  color: #fff8ec;
+}
+.checkin-feature::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 18%;
+  z-index: -1;
+  opacity: 0.47;
+  background: url('./assets/path-harmony.webp') right center/cover no-repeat;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 75%);
+  mix-blend-mode: luminosity;
+}
+.checkin-feature .eyebrow,
+.daily-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.checkin-feature .eyebrow {
+  color: #eed0d0;
+}
+.checkin-feature h2 {
+  font-size: clamp(2rem, 3.15vw, 3.25rem);
+  margin: 10px 0 7px;
+  max-width: 18ch;
+}
+.checkin-feature p {
+  color: #f5e6dc;
+  max-width: 43ch;
+  font-size: 0.96rem;
+  line-height: 1.52;
+  margin: 0 0 19px;
+}
+.checkin-feature .hero-actions {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.daily-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(18px, 2vw, 28px);
+}
+.daily-heading {
+  gap: 8px;
+  color: #78664b;
+}
+.daily-panel h2 {
+  font-size: 1.85rem;
+  margin: 9px 0 4px;
+}
+.daily-panel p,
+.mode-card p,
+.builder-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.daily-count {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 500 0.73rem var(--mono);
+  color: var(--muted);
+  margin: 14px 0 10px;
+}
+.daily-ticks {
+  display: flex;
+  gap: 4px;
+  max-width: 180px;
+  flex: 1;
+}
+.daily-ticks i {
+  height: 5px;
+  flex: 1;
+  background: #e7dece;
+  border-radius: 2px;
+}
+.daily-ticks i.filled {
+  background: var(--accent);
+}
+.daily-panel .text-link {
+  align-self: flex-start;
+}
+.quick-sets .mode-card {
+  display: block;
+  padding: 18px 20px;
+}
+.mode-card h3 {
+  font-size: 1.45rem;
+  margin: 10px 0 5px;
+}
+.set-builder {
+  margin: 24px 0 0;
+  padding: clamp(18px, 2.3vw, 30px);
+}
+.builder-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 17px;
+}
+.builder-heading h2,
+.next-study h2,
+.score-panel h2,
+.bank-coverage h2 {
+  font-size: 1.75rem;
+}
+.builder-heading p {
+  margin: 3px 0 0;
+}
+.builder-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.builder-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  color: #5e564e;
+  font-size: 0.86rem;
+  font-weight: 550;
+}
+.builder-fields select {
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+  height: 40px;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+.builder-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.builder-footer [role='status'] {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.feedback > .text-link,
+.answer-review .text-link {
+  margin-top: 8px;
+}
+.quiz-top .eyebrow {
+  text-align: right;
+  max-width: 70%;
+  overflow-wrap: anywhere;
+}
+.next-study {
+  border: 1px solid #d9c8b7;
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  background: #f3ede4;
+  padding: clamp(18px, 2.3vw, 30px);
+  margin: 0 0 18px;
+}
+.next-study h2 {
+  margin: 5px 0 7px;
+}
+.next-study p {
+  color: #5a4d44;
+  max-width: 68ch;
+  margin: 0 0 13px;
+}
+.score-panel {
+  margin: 0 0 18px;
+}
+.score-panel ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.score-panel li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(55px, 1fr) auto;
+  align-items: center;
+  gap: 15px;
+  padding: 6px 0;
+  font-size: 0.88rem;
+}
+.score-panel li strong {
+  font: 500 0.78rem var(--mono);
+  color: var(--muted);
+}
+.score-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: #e7e1d6;
+  overflow: hidden;
+}
+.score-bar i {
+  display: block;
+  height: 100%;
+  background: #648467;
+}
+.bank-coverage {
+  margin: 16px 0 0;
+}
+.bank-coverage .split-head {
+  align-items: flex-start;
+}
+.bank-coverage .split-head h2 {
+  margin: 0;
+}
+.coverage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 22px;
+  margin-top: 10px;
+}
+@media (max-width: 900px) {
+  .quiz-feature-grid {
+    grid-template-columns: minmax(0, 1.55fr) minmax(190px, 1fr);
+  }
+  .builder-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  }
+  .builder-fields > label:last-child {
+    grid-column: 1/-1;
+    max-width: 280px;
+  }
+}
+@media (max-width: 650px) {
+  .quiz-feature-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .checkin-feature {
+    min-height: 210px;
+    padding: 22px;
+  }
+  .daily-panel {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 12px;
+    align-items: center;
+    padding: 15px 18px;
+  }
+  .daily-heading {
+    grid-column: 1/-1;
+  }
+  .daily-panel h2 {
+    grid-column: 1;
+    margin: 7px 0 4px;
+    font-size: 1.6rem;
+  }
+  .daily-panel p {
+    grid-column: 1/-1;
+  }
+  .daily-panel .daily-count {
+    grid-column: 1;
+  }
+  .daily-panel .text-link {
+    grid-column: 2;
+    align-self: center;
+  }
+  .builder-fields {
+    grid-template-columns: 1fr;
+  }
+  .builder-fields > label:last-child {
+    max-width: none;
+  }
+  .coverage-grid {
+    grid-template-columns: 1fr;
+  }
+  .bank-coverage .split-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .quick-sets .mode-grid {
+    grid-template-columns: 1fr;
+  }
+  .quick-sets .mode-card {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 0 11px;
+    padding: 13px 16px;
+  }
+  .quick-sets .quick-icon {
+    grid-row: span 2;
+    align-self: center;
+  }
+  .quick-sets h3 {
+    margin: 0 0 3px;
+    font-size: 1.27rem;
+  }
+  .quick-sets p {
+    grid-column: 2;
+  }
+  .studio-shortcuts {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 430px) {
+  .builder-footer {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .score-panel li {
+    gap: 9px;
+  }
+  .builder-heading {
+    align-items: flex-start;
+  }
+}

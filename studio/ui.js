@@ -59,8 +59,8 @@ export const link = (route, label, className = 'button', glyph = '') =>
 export const pageHead = (title, description = '', extra = '') =>
   `<div class="page-head"><div><h1>${esc(title)}</h1>${description ? `<p>${esc(description)}</p>` : ''}</div>${extra}</div>`;
 
-export const meter = (value, max) =>
-  `<div class="meter" role="progressbar" aria-label="Lesson completion" aria-valuenow="${value}" aria-valuemin="0" aria-valuemax="${max}"><span style="width:${max ? Math.min(100, (value / max) * 100) : 0}%"></span></div>`;
+export const meter = (value, max, label = 'Lesson completion') =>
+  `<div class="meter" role="progressbar" aria-label="${esc(label)}" aria-valuenow="${value}" aria-valuemin="0" aria-valuemax="${max}"><span style="width:${max ? Math.min(100, (value / max) * 100) : 0}%"></span></div>`;
 
 export const brand = () =>
   `<a class="brand" href="#/overview" aria-label="Offbeat Jazz Piano Studio home"><img src="./assets/mark.svg" width="39" height="39" alt=""><span><strong>Offbeat</strong><small>JAZZ PIANO STUDIO</small></span></a>`;

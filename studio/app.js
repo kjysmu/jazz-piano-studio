@@ -13,7 +13,8 @@ import {
   getLesson,
   missingPage,
 } from './learning.js';
-import { quizRoom, quizPage, quizAction, setQuizLength, resetQuizAudio } from './quiz-room.js';
+import { quizPage, quizAction, prepareQuickSet, startBuiltSet, resetQuizAudio } from './quiz-room.js';
+import { quizRoom, setQuizLength, changeQuizFilter, builderMode } from './quiz-lobby.js';
 import {
   practicePage,
   practiceAction,
@@ -207,6 +208,9 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (e.target.closest('a[href^="#/"]') && mobileOpen) menu(false);
+  const quickSet = e.target.closest('a[data-open-quiz]');
+  if (quickSet && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)
+    prepareQuickSet(quickSet.dataset.openQuiz);
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
@@ -291,6 +295,10 @@ document.addEventListener('change', (e) => {
     setQuizLength(el.value);
     return;
   }
+  if (el.dataset.quizFilter) {
+    changeQuizFilter(el.dataset.quizFilter, el.value);
+    return;
+  }
   if (el.id === 'library-kind') {
     updateLibrary();
     return;
@@ -301,6 +309,11 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'library-search') updateLibrary();
 });
 document.addEventListener('submit', (e) => {
+  if (e.target.id === 'quiz-builder') {
+    e.preventDefault();
+    startBuiltSet(builderMode());
+    return;
+  }
   if (e.target.id === 'practice-form') {
     e.preventDefault();
     savePractice(e.target);
@@ -336,7 +349,8 @@ window.addEventListener('offbeat-progress', (e) => {
     ['overview', 'progress', 'path', 'paths', 'quizzes'].includes(route.page)
   )
     drawContent();
-  else if (e.detail === 'remote' && route.page === 'quiz' && route.id === 'daily') drawContent();
+  else if (e.detail === 'remote' && route.page === 'quiz' && ['daily', 'check-in'].includes(route.id))
+    drawContent();
   const status = modal.querySelector('[data-sync-state]');
   if (status) status.textContent = syncState;
 });

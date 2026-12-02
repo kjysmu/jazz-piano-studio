@@ -2,7 +2,9 @@
 
 [Open the studio on GitHub Pages](https://kjysmu.github.io/jazz-piano-studio/)
 
-Offbeat is an English-language jazz piano practice app. Six paths contain 42 original lessons with playable examples, keyboard drills, mastery checks, and specific readings. The quiz room has 480 explained questions, including 91 listening exercises, a daily set, and a missed-question review.
+Offbeat is an English-language jazz piano practice app. Six paths contain 42 original lessons with playable examples, keyboard drills, mastery checks, and specific readings. The quiz room has 1,440 explained questions, including 353 playable listening exercises.
+
+Start with the [12-question practice check-in](https://kjysmu.github.io/jazz-piano-studio/#/quiz/check-in) to get a recommended lesson or piano exercise. Each lesson has 18–28 focused questions. Build a set by path, lesson, format, and length, try the daily five, or revisit missed questions. Practice sets prioritize questions you have yet to answer. The progress page shows how much of each path’s question bank you have tried.
 
 The practice room includes a two-octave sampled piano, a metronome, and four transposable progressions. Record minutes at the piano to build a practice calendar alongside lesson completions and quiz accuracy.
 
@@ -15,6 +17,12 @@ python3 -m http.server 4178 --directory studio
 ```
 
 Open <http://localhost:4178/>. The static server runs the app directly with native browser modules and Web Audio. Pushing changes to the main branch runs the GitHub Pages workflow and publishes the contents of the studio directory.
+
+Run the quiz and saved-progress checks with Node.js 24 or later.
+
+```sh
+node --test tests/quiz.test.mjs
+```
 
 ## Accounts and progress
 
