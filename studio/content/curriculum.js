@@ -1,18 +1,6 @@
-// Middle C is C4. Each event lasts the stated number of quarter-note beats.
-// Empty pitch strings are measured rests, so syncopations keep their place.
-function hit(label, beats, pitches = "") {
-  const naturals = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-  const notes = pitches ? pitches.split(" ").map((pitch) => {
-    const [, letter, accidental, octave] = pitch.match(/^([A-G])([b#]?)([0-8])$/);
-    const alteration = accidental === "b" ? -1 : accidental === "#" ? 1 : 0;
-    return 12 * (Number(octave) + 1) + naturals[letter] + alteration;
-  }) : [];
-  return { label, beats, notes };
-}
-
-function example(title, description, bpm, events) {
-  return { title, description, bpm, events };
-}
+import { hit, example } from './score-study.js';
+import { advancedPerformanceStudies } from './advanced-performance-studies.js';
+import { advancedHarmonyStudies } from './advanced-harmony-studies.js';
 
 export const tracks = [
   { id: "foundations", title: "Foundations", level: "Beginner", description: "Find your way around a lead sheet, hear chord qualities, and move a phrase into a new key." },
@@ -662,7 +650,25 @@ const curriculum = [
   }
 ];
 
-export const lessons = curriculum.map(({ reading, ...lesson }) => ({
+// Printed keys and voice assignments for the original repertoire. Written pitches keep their own enharmonic spelling.
+const printedKeys = {
+  'intervals-by-ear':'D', inversions:'Dm', 'lead-sheet-symbols':'F', 'transpose-a-cell':'F', 'sing-then-find':'F',
+  'minor-cadence':'Dm', turnaround:'Bb', 'shell-voicings':'F', 'drop-two':'F', 'swing-eighths':'Dm',
+  'backbeat-click':'F', 'charleston-cell':'F', 'bossa-texture':'Cm', 'walking-bass':'F', 'comping-space':'F',
+  'chord-tone-targets':'F', 'blues-language':'F', 'trade-two-bars':'Bb', 'twelve-bar-blues':'F',
+  'aaba-form':'Bb', 'learn-a-head':'Bb', 'read-and-arrange':'Eb', 'pedal-intro':'F', 'tag-an-ending':'F', 'last-light-performance':'F'
+};
+const bassAndVoicing = new Set(['major-cadence','minor-cadence','secondary-dominants','tritone-sub','borrowed-minor-four','turnaround',
+  'diminished-passing','shell-voicings','rootless-voicings','choose-an-extension','quartal-shapes','melody-on-top','twelve-bar-blues','aaba-form']);
+for (const lesson of curriculum) {
+  if (printedKeys[lesson.id]) lesson.example.key = printedKeys[lesson.id];
+  if (bassAndVoicing.has(lesson.id)) Object.assign(lesson.example, {staff:'grand',bassNotes:1});
+}
+const additionalStudies = [...advancedHarmonyStudies, ...advancedPerformanceStudies];
+export const lessons = tracks.flatMap(track => [
+  ...curriculum.filter(l => l.track === track.id),
+  ...additionalStudies.filter(l => l.track === track.id).map(l=>({...l,extended:true}))
+]).map(({ reading, ...lesson }) => ({
   ...lesson,
   sources: Object.keys(reading),
   readings: reading

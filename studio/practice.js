@@ -10,14 +10,18 @@ import {
   noteName,
 } from './audio.js';
 import { addEvent } from './progress.js';
+import { progressionStaff, highlightScore } from './score-view.js';
+import { pitchClasses } from './content/score-study.js';
 
 const keys = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+const minorKeys = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
+const activeKeys = () => (progression === 'minor' ? minorKeys : keys);
 const tones = { I: [0, 0], ii: [1, 2], IV: [3, 5], V: [4, 7], vi: [5, 9] };
 function chordName(root, degree, quality) {
   const [offset, semitones] = tones[degree],
     letters = 'CDEFGAB',
     nat = [0, 2, 4, 5, 7, 9, 11];
-  const letter = (letters.indexOf(keys[root][0]) + offset) % 7;
+  const letter = (letters.indexOf(activeKeys()[root][0]) + offset) % 7;
   let accidental = (root + semitones - nat[letter] + 12) % 12;
   if (accidental > 6) accidental -= 12;
   return letters[letter] + (accidental > 0 ? '♯'.repeat(accidental) : '♭'.repeat(-accidental)) + quality;
@@ -88,12 +92,34 @@ let root = 0,
   looping = false;
 const held = new Map();
 function exercise() {
+  const tonic = activeKeys()[root],
+    letters = 'CDEFGAB',
+    letterShift = letters.indexOf(tonic[0]);
+  const transposition = root > 6 ? root - 12 : root;
+  // Spell the same voice in each key. In the C turnaround the third of A7 is C-sharp.
+  const sourceLetters = ['C', 'C', 'D', 'E', 'E', 'F', 'F', 'G', 'A', 'A', 'B', 'B'];
+  const spell = (source) => {
+    const midi = source + transposition,
+      letter = letters[(letters.indexOf(sourceLetters[source % 12]) + letterShift) % 7];
+    let delta = (midi - pitchClasses[letter] + 12) % 12;
+    if (delta > 6) delta -= 12;
+    return (
+      letter +
+      (delta < 0 ? 'b' : '#').repeat(Math.abs(delta)) +
+      ((midi - pitchClasses[letter] - delta) / 12 - 1)
+    );
+  };
   return {
     bpm: metro.bpm,
+    key: tonic.replace('♭', 'b').replace('♯', '#') + (progression === 'minor' ? 'm' : ''),
+    staff: 'grand',
+    meter: '4/4',
     events: cadences[progression].chords.map(([degree, quality, beats, pitches]) => ({
       label: chordName(root, degree, quality),
       beats,
-      notes: pitches.map((n) => n + (root > 6 ? root - 12 : root)),
+      notes: pitches.map((n) => n + transposition),
+      pitches: pitches.map(spell),
+      lowerCount: 1,
     })),
   };
 }
@@ -125,9 +151,11 @@ export function practicePage() {
     .map(
       ([id, c]) => `<option value="${id}" ${id === progression ? 'selected' : ''}>${c.title}</option>`,
     )
+    .join('')}</select></label><label>Key<select id="tonic">${activeKeys()
+    .map((k, i) => `<option value="${i}" ${root === i ? 'selected' : ''}>${k}</option>`)
     .join(
       '',
-    )}</select></label><label>Key<select id="tonic">${keys.map((k, i) => `<option value="${i}" ${root === i ? 'selected' : ''}>${k}</option>`).join('')}</select></label><div><span class="field-label">Tempo</span>${tempoControls()}</div></div><div class="chord-line">${ex.events.map((e, i) => `<span data-chord="${i}"><strong>${esc(e.label)}</strong><small>${e.beats} beats</small></span>`).join('')}</div><p>${esc(hint)}</p><div class="actions"><button class="button primary" data-action="loop">${icon(looping ? 'stop' : 'play', 15)} ${looping ? 'Stop loop' : 'Play loop'}</button><button class="button secondary" data-action="toggle-metro" data-metro-full>${icon('tempo', 16)} ${metro.active ? 'Stop metronome' : 'Start metronome'}</button></div></section>
+    )}</select></label><div><span class="field-label">Tempo</span>${tempoControls()}</div></div>${progressionStaff(ex)}<details class="practice-chord-chart"><summary>Chord chart</summary><div class="chord-line">${ex.events.map((e, i) => `<span data-chord="${i}"><strong>${esc(e.label)}</strong><small>${e.beats} beats</small></span>`).join('')}</div></details><p>${esc(hint)}</p><div class="actions"><button class="button primary" data-action="loop">${icon(looping ? 'stop' : 'play', 15)} ${looping ? 'Stop loop' : 'Play loop'}</button><button class="button secondary" data-action="toggle-metro" data-metro-full>${icon('tempo', 16)} ${metro.active ? 'Stop metronome' : 'Start metronome'}</button></div></section>
   <section class="panel practice-panel"><div class="split-head"><div><span class="eyebrow accent">Instrument</span><h2>Studio piano</h2></div><label class="inline-select"><span>Range</span><select id="key-range">${[36, 48, 60].map((n) => `<option value="${n}" ${base === n ? 'selected' : ''}>${noteName(n)}–${noteName(n + 24)}</option>`).join('')}</select></label></div><p>Play with the on-screen keys or the letter keys on your keyboard. Hold a key to sustain its note.</p>${keyboard()}<div class="keyboard-foot">${icon('volume', 16)} Sampled grand piano <span id="played-note" aria-live="off"></span></div></section>`;
 }
 function showLoop() {
@@ -135,6 +163,7 @@ function showLoop() {
   if (b) b.innerHTML = icon(looping ? 'stop' : 'play', 15) + (looping ? ' Stop loop' : ' Play loop');
 }
 function clearHighlights() {
+  highlightScore('progression', null);
   document
     .querySelectorAll('.chord-line .current,.keyboard .sequence-note')
     .forEach((e) => e.classList.remove('current', 'sequence-note'));
@@ -148,6 +177,7 @@ function startLoop() {
     loop: true,
     onEvent: (i, e) => {
       clearHighlights();
+      highlightScore('progression', i);
       document.querySelector(`[data-chord="${i}"]`)?.classList.add('current');
       e.notes.forEach((n) =>
         document.querySelector(`[data-note="${n}"]`)?.classList.add('sequence-note'),
@@ -214,7 +244,7 @@ export function practiceAction(action) {
     );
   if (action === 'log-practice')
     openDialog(
-      `<form id="practice-form" class="dialog-body"><span class="eyebrow accent">Practice log</span><h2>Log a session</h2><label>Minutes at the piano<input name="minutes" type="number" min="1" max="240" required value="10"></label><label>What did you practice?<input name="focus" maxlength="150" required value="${esc(cadences[progression].title)} in ${esc(keys[root])}"></label><button class="button primary">Save practice session</button></form>`,
+      `<form id="practice-form" class="dialog-body"><span class="eyebrow accent">Practice log</span><h2>Log a session</h2><label>Minutes at the piano<input name="minutes" type="number" min="1" max="240" required value="10"></label><label>What did you practice?<input name="focus" maxlength="150" required value="${esc(cadences[progression].title)} in ${esc(activeKeys()[root])}"></label><button class="button primary">Save practice session</button></form>`,
       'Log a practice session',
     );
 }

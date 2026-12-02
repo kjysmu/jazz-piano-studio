@@ -1,3 +1,4 @@
+import { beginScoreLayout, attachScores, leaveScores, scoreClick, scoreRate } from './score-view.js';
 import { tracks } from './content/curriculum.js';
 import { icon, esc, brand, openDialog, toast } from './ui.js';
 import { account, syncState, loadProvider, connect, disconnect, restore, addEvent } from './progress.js';
@@ -13,7 +14,7 @@ import {
   getLesson,
   missingPage,
 } from './learning.js';
-import { quizPage, quizAction, prepareQuickSet, startBuiltSet, resetQuizAudio } from './quiz-room.js';
+import { quizPage, quizAction, prepareQuickSet, startBuiltSet } from './quiz-room.js';
 import { quizRoom, setQuizLength, changeQuizFilter, builderMode } from './quiz-lobby.js';
 import {
   practicePage,
@@ -24,7 +25,7 @@ import {
   bindKeyboard,
   stopPractice,
 } from './practice.js';
-import { metro, playSequence, stopSequence, stopMetro } from './audio.js';
+import { metro, stopSequence, stopMetro } from './audio.js';
 
 const main = document.getElementById('main'),
   sidebar = document.getElementById('sidebar'),
@@ -49,7 +50,6 @@ const names = {
   library: 'Reference library',
 };
 let route = { page: 'overview' },
-  lessonPlaying = '',
   mobileOpen = false;
 function readRoute() {
   const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
@@ -90,7 +90,9 @@ function drawContent() {
     progress: progressPage,
     library: libraryPage,
   };
+  beginScoreLayout();
   main.innerHTML = (Object.hasOwn(views, page) ? views[page] : missingPage)();
+  attachScores();
   if (page === 'library') updateLibrary();
   const title =
     page === 'lesson' ? getLesson(id)?.title : page === 'path' ? getTrack(id)?.title : names[page];
@@ -110,8 +112,7 @@ function menu(open) {
 function navigate(focus = true) {
   if (mobileOpen) menu(false);
   stopPractice();
-  resetQuizAudio();
-  lessonPlaying = '';
+  leaveScores();
   route = readRoute();
   drawSidebar();
   drawHeader();
@@ -152,39 +153,6 @@ function showAccount() {
     'Studio account',
   );
 }
-function playLesson(id) {
-  if (lessonPlaying === id) {
-    stopSequence();
-    return;
-  }
-  const lesson = getLesson(id);
-  if (!lesson) return;
-  const button = main.querySelector('[data-action="lesson-play"]');
-  const update = (running) => {
-    if (button?.isConnected)
-      button.innerHTML =
-        icon(running ? 'stop' : 'play', 15) + (running ? ' Stop example' : ' Play example');
-  };
-  stopSequence();
-  lessonPlaying = id;
-  update(true);
-  void playSequence(lesson.example, {
-    onEvent: (i) => {
-      main
-        .querySelectorAll('[data-example-step]')
-        .forEach((el, n) => el.classList.toggle('current', i === n));
-    },
-    onEnd: () => {
-      lessonPlaying = '';
-      update(false);
-      main.querySelectorAll('.note-strip .current').forEach((el) => el.classList.remove('current'));
-    },
-  }).catch(() => {
-    lessonPlaying = '';
-    update(false);
-    toast('Audio could not start in this browser.');
-  });
-}
 function refreshTempo() {
   document.querySelectorAll('[data-bpm]').forEach((e) => (e.textContent = metro.bpm));
   document.querySelectorAll('[data-tempo-number]').forEach((e) => (e.value = metro.bpm));
@@ -198,6 +166,7 @@ function refreshTempo() {
   if (!metro.active) document.querySelectorAll('[data-beat]').forEach((e) => e.classList.remove('on'));
 }
 document.addEventListener('click', async (e) => {
+  if (scoreClick(e.target)) return;
   if (e.target.closest('.skip')) {
     e.preventDefault();
     main.focus();
@@ -270,10 +239,6 @@ document.addEventListener('click', async (e) => {
     quizAction(a, el.dataset.value, route.id, drawContent);
     return;
   }
-  if (a === 'lesson-play') {
-    playLesson(el.dataset.lesson);
-    return;
-  }
   if (a === 'complete-lesson') {
     if (!getLesson(el.dataset.lesson)) return;
     addEvent('lesson', el.dataset.lesson, {}, 'lesson-' + el.dataset.lesson);
@@ -287,6 +252,7 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (scoreRate(el)) return;
   if (el.matches('[data-tempo-number]')) {
     changeTempo(el.value);
     return;
@@ -341,7 +307,7 @@ window.addEventListener('offbeat-beat', (e) => {
 window.addEventListener('offbeat-progress', (e) => {
   if (e.detail === 'identity') {
     stopPractice();
-    resetQuizAudio();
+    leaveScores();
     drawHeader();
     drawContent();
   } else if (

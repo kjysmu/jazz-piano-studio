@@ -1,7 +1,9 @@
+import { scoreCard, scoreChoice } from './score-view.js';
+import { questionScore } from './content/score-references.js';
 import { questions } from './content/quizzes.js';
 import { accountKey, addEvent, getStats } from './progress.js';
-import { icon, esc, link, pageHead, dateKey, toast } from './ui.js';
-import { playSequence, stopSequence } from './audio.js';
+import { icon, esc, link, pageHead, dateKey } from './ui.js';
+import { stopSequence } from './audio.js';
 import { getTrack, missingPage } from './learning.js';
 import { getQuizLength } from './quiz-lobby.js';
 import {
@@ -20,12 +22,12 @@ import {
 } from './quiz-planner.js';
 
 const runs = new Map();
-let playing = false;
 const labels = {
   'check-in': 'Practice check-in',
   daily: 'Daily five',
   mixed: 'Mixed practice',
   listening: 'Ear training',
+  notation: 'Score reading',
   review: 'Missed questions',
 };
 const isChoice = (value) => Number.isInteger(value) && value >= 0 && value < 4;
@@ -81,6 +83,7 @@ function savedRun(mode) {
 function openPool(mode, stats, filter) {
   if (filter) return poolMatching(filter);
   if (mode === 'mixed') return questions;
+  if (mode === 'notation') return questions.filter((q) => q.scoreMode === 'read');
   if (mode === 'listening') return questions.filter((q) => q.audio);
   if (mode === 'review') return questions.filter((q) => stats.mistakes.has(q.id));
   if (mode.startsWith('lesson-')) return questions.filter((q) => q.lesson === mode.slice(7));
@@ -105,7 +108,10 @@ function getRun(mode, fresh = false) {
     const filter = parseSet(mode),
       pool = openPool(mode, stats, filter);
     const balanceTracks =
-      mode === 'mixed' || mode === 'listening' || (filter?.track === 'all' && filter.lesson === 'all');
+      mode === 'mixed' ||
+      mode === 'notation' ||
+      mode === 'listening' ||
+      (filter?.track === 'all' && filter.lesson === 'all');
     ids = practiceQuestions(
       pool,
       filter?.count || getQuizLength(),
@@ -149,6 +155,14 @@ function relatedReading(q) {
     ? link('lesson/' + lesson.id, 'Review lesson · ' + lesson.title, 'text-link')
     : link('path/' + q.track, 'Review path · ' + getTrack(q.track).title, 'text-link');
 }
+function reviewScore(q) {
+  const view = questionScore(q);
+  return scoreCard('review-' + q.id, view.score, {
+    ...view,
+    description: q.scoreCaption || view.description,
+    graded: true,
+  });
+}
 export function quizPage(mode) {
   if (!modeLabel(mode)) return missingPage();
   const r = getRun(mode);
@@ -161,7 +175,8 @@ export function quizPage(mode) {
     graded = Number.isInteger(r.answers[r.index]),
     selected = graded ? r.answers[r.index] : r.chosen;
   const correct = selected === q.answer;
-  return `<div class="quiz-focus"><div class="section-head quiz-top"><a class="text-link" href="#/quizzes">Quiz room</a><span class="eyebrow">${esc(modeLabel(mode))}</span></div><div class="panel question-card" data-item="${esc(q.id)}" data-run="${esc(r.id)}"><div class="question-meta"><span class="eyebrow accent">Question ${r.index + 1} of ${r.ids.length}</span><span>${esc(getTrack(q.track).title)}</span></div><div class="quiz-line"><span style="width:${(100 * (r.index + 1)) / r.ids.length}%"></span></div><h1>${esc(q.prompt)}</h1>${q.audio ? `<button class="button secondary clip-button" data-action="quiz-audio">${icon(playing ? 'stop' : 'volume', 17)} ${playing ? 'Stop audio' : 'Play audio'}</button>` : ''}<div class="answer-list" role="group" aria-label="Answer choices">${q.choices
+  const view = questionScore(q);
+  return `<div class="quiz-focus"><div class="section-head quiz-top"><a class="text-link" href="#/quizzes">Quiz room</a><span class="eyebrow">${esc(modeLabel(mode))}</span></div><div class="panel question-card" data-item="${esc(q.id)}" data-run="${esc(r.id)}"><div class="question-meta"><span class="eyebrow accent">Question ${r.index + 1} of ${r.ids.length}</span><span>${esc(getTrack(q.track).title)}</span></div><div class="quiz-line"><span style="width:${(100 * (r.index + 1)) / r.ids.length}%"></span></div><h1>${esc(q.questionText || q.prompt)}</h1>${scoreCard('question-' + q.id, view.score, { ...view, description: q.scoreCaption || view.description, graded })}<div class="answer-list" role="group" aria-label="Answer choices">${q.choices
     .map((c, i) => {
       const state = graded
         ? i === q.answer
@@ -172,7 +187,7 @@ export function quizPage(mode) {
         : i === selected
           ? 'selected'
           : '';
-      return `<button class="answer ${state}" type="button" aria-pressed="${i === selected}" data-action="quiz-choice" data-value="${i}" ${graded ? 'disabled' : ''}><span class="letter">${String.fromCharCode(65 + i)}</span><span>${esc(c)}</span>${graded && i === q.answer ? icon('check', 18) : ''}</button>`;
+      return `<button class="answer ${state}" type="button" aria-pressed="${i === selected}" data-action="quiz-choice" data-value="${i}" ${graded ? 'disabled' : ''}><span class="letter">${String.fromCharCode(65 + i)}</span>${q.choiceScores ? scoreChoice('option-' + q.id + '-' + i, q.choiceScores[i], c) : '<span>' + esc(c) + '</span>'}${graded && i === q.answer ? icon('check', 18) : ''}</button>`;
     })
     .join(
       '',
@@ -202,12 +217,9 @@ function results(r) {
       .map((id, i) => {
         const q = questionById.get(id),
           right = q.answer === r.answers[i];
-        return `<details class="answer-review"><summary><span class="review-status ${right ? 'right' : 'wrong'}">${icon(right ? 'check' : 'x', 16)}</span>${esc(q.prompt)}</summary><div><p><strong>Your answer</strong> ${esc(q.choices[r.answers[i]])}</p>${right ? '' : `<p><strong>Correct answer</strong> ${esc(q.choices[q.answer])}</p>`}<p>${esc(q.explanation)}</p>${relatedReading(q)}</div></details>`;
+        return `<details class="answer-review"><summary><span class="review-status ${right ? 'right' : 'wrong'}">${icon(right ? 'check' : 'x', 16)}</span>${esc(q.questionText || q.prompt)}</summary><div><p><strong>Your answer</strong> ${esc(q.choices[r.answers[i]])}</p>${right ? '' : `<p><strong>Correct answer</strong> ${esc(q.choices[q.answer])}</p>`}<p>${esc(q.explanation)}</p>${reviewScore(q)}${relatedReading(q)}</div></details>`;
       })
       .join('')}</section></div>`;
-}
-export function resetQuizAudio() {
-  playing = false;
 }
 export function quizAction(action, value, mode, redraw) {
   const r = getRun(mode);
@@ -216,32 +228,7 @@ export function quizAction(action, value, mode, redraw) {
   const shown = document.querySelector('.question-card');
   if (shown && (shown.dataset.run !== r.id || shown.dataset.item !== q.id || r.done)) {
     stopSequence();
-    resetQuizAudio();
     redraw();
-    return;
-  }
-  if (action === 'quiz-audio' && q.audio) {
-    if (playing) {
-      stopSequence();
-      return;
-    }
-    playing = true;
-    const update = () => {
-      const b = document.querySelector('[data-action="quiz-audio"]');
-      if (b)
-        b.innerHTML = icon(playing ? 'stop' : 'volume', 17) + (playing ? ' Stop audio' : ' Play audio');
-    };
-    update();
-    void playSequence(q.audio, {
-      onEnd: () => {
-        playing = false;
-        update();
-      },
-    }).catch(() => {
-      playing = false;
-      update();
-      toast('Audio could not start in this browser.');
-    });
     return;
   }
   if (action === 'quiz-choice' && !r.done && !isChoice(r.answers[r.index]) && isChoice(Number(value)))
@@ -254,7 +241,6 @@ export function quizAction(action, value, mode, redraw) {
   }
   if (action === 'quiz-next' && !r.done && Number.isInteger(r.answers[r.index])) {
     stopSequence();
-    playing = false;
     if (r.index === r.ids.length - 1) r.done = true;
     else {
       r.index++;

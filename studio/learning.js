@@ -1,6 +1,14 @@
+import { scoreCard } from './score-view.js';
 import { tracks, lessons, sources } from './content/curriculum.js';
 import { questions } from './content/quizzes.js';
-import { questionById, latestAnswers, checkInId, checkInIds, recordedChoices } from './quiz-planner.js';
+import {
+  questionById,
+  latestAnswers,
+  checkInId,
+  checkInIds,
+  recordedChoices,
+  setMode,
+} from './quiz-planner.js';
 import { getStats, thisWeek, account, syncState } from './progress.js';
 import { icon, esc, link, meter, pageHead, plural, dateKey } from './ui.js';
 
@@ -58,9 +66,51 @@ export function overview() {
       .join('')}</div></section>
     <section class="dash-section"><div class="section-head"><h2>Quick practice</h2></div><div class="quick-grid studio-shortcuts">${quickLink('quiz/check-in', checked === checkInIds.length ? 'Your check-in results' : 'Practice check-in', checked === checkInIds.length ? 'Revisit your recommended next step' : 'Find your next lesson in 12 questions', 'target', 'green')}${quickLink('quiz/daily', 'Daily five', 'Five questions from across the studio', 'quiz', 'rose')}${quickLink('quiz/listening', 'Ear training', 'Identify what you hear on the piano', 'headphones', 'gold')}${quickLink('practice', 'Practice room', 'Play progressions in all twelve keys', 'piano', 'green')}</div></section>`;
 }
+const milestones = [
+  [
+    'Read both staves',
+    'Read an unfamiliar four-bar passage at a steady pulse. Keep the bass going when the melody rests.',
+    ['grand-staff-landmarks', 'accidentals-across-bars', 'sight-read-by-landmarks'],
+  ],
+  [
+    'Connect a cadence',
+    'Play a major and minor ii–V–I in three keys. Sing the inner voice while the bass changes underneath it.',
+    ['major-cadence', 'minor-cadence', 'rootless-voicings'],
+  ],
+  [
+    'Accompany in time',
+    'Record one chorus of swing and one of a contrasting groove. Listen for the pulse through your rests.',
+    ['comping-space', 'stride-bass-chord-leaps', 'son-clave-piano', 'seven-eighths-groups'],
+  ],
+  [
+    'Develop a solo',
+    'Build a chorus from one motif, then hear and land a target tone as the next chord arrives.',
+    ['motif-development', 'bebop-pickup-and-cadence', 'guide-tone-counterpoint', 'side-slip-and-return'],
+  ],
+  [
+    'Arrange and perform',
+    'Play a head, an improvised chorus, and a final head in one take. Give the listener a clear ending.',
+    [
+      'read-and-arrange',
+      'reharmonize-the-same-melody',
+      'solo-to-trio-handoff',
+      'lantern-street-recital',
+    ],
+  ],
+];
+function performanceSyllabus(done) {
+  return `<section class="performance-syllabus"><div class="section-head"><h2>Performance milestones</h2></div>
+    <div class="panel">${milestones
+      .map(([title, task, ids]) => {
+        const items = ids.map(getLesson).filter(Boolean);
+        return `<details class="milestone"><summary><strong>${esc(title)}</strong><small>${items.filter((l) => done.has(l.id)).length} / ${items.length} lessons</small></summary>
+        <p>${esc(task)}</p><ul>${items.map((l) => '<li>' + link('lesson/' + l.id, l.title, 'text-link') + '</li>').join('')}</ul></details>`;
+      })
+      .join('')}</div></section>`;
+}
 export function pathsPage() {
   const { done } = getStats();
-  return `${pageHead('Learning paths', `${lessons.length} guided lessons across six paths. Start at the beginning or pick a skill to work on.`)}<div class="path-grid full-grid">${tracks.map((t) => pathCard(t, done)).join('')}</div>`;
+  return `${pageHead('Learning paths', `${lessons.length} lessons with playable scores across six paths. Follow a path or choose a skill.`, link('lesson/grand-staff-landmarks', 'Start reading music', 'button secondary', 'book'))}<div class="path-grid full-grid">${tracks.map((t) => pathCard(t, done)).join('')}</div>${performanceSyllabus(done)}`;
 }
 export function pathPage(id) {
   const track = getTrack(id);
@@ -70,7 +120,14 @@ export function pathPage(id) {
   const completed = all.filter((l) => done.has(l.id)).length,
     next = all.find((l) => !done.has(l.id)) || all[0];
   return `<div class="path-intro panel"><div class="path-intro-copy"><span class="eyebrow accent">Learning path ${pathNum(track)} · ${esc(track.level)}</span><h1>${esc(track.title)}</h1><p>${esc(track.description)}</p><div class="meta-line">${icon('book', 16)} ${plural(all.length, 'lesson')} <span>·</span> ${icon('time', 16)} ${all.reduce((n, l) => n + l.minutes, 0)} min</div><div class="actions">${link('lesson/' + next.id, completed ? (completed === all.length ? 'Revisit the path' : 'Continue learning') : 'Start this path', 'button primary', 'play')}<a class="button secondary" data-open-quiz="${track.id}" href="#/quiz/${track.id}">${icon('quiz', 16)} Take a path quiz</a></div></div><img src="./assets/path-${id}.webp" alt="" width="720" height="352"></div>
-  <div class="section-head"><h2>Lessons in this path</h2><span class="muted">${completed} of ${all.length} complete</span></div><div class="panel lesson-list">${all.map((l, i) => `<a href="#/lesson/${l.id}" class="lesson-row"><span class="lesson-number ${done.has(l.id) ? 'complete' : ''}">${done.has(l.id) ? icon('check') : String(i + 1).padStart(2, '0')}</span><div><h3>${esc(l.title)}</h3><p>${esc(l.summary)}</p></div><span class="lesson-time">${icon('time', 15)} ${l.minutes} min</span></a>`).join('')}</div>`;
+  ${[false, true]
+    .map((extended) => {
+      const group = all.filter((l) => Boolean(l.extended) === extended);
+      if (!group.length) return '';
+      return `<div class="section-head lesson-group"><h2>${extended ? 'Further studies' : 'Core studies'}</h2><span class="muted">${group.filter((l) => done.has(l.id)).length} of ${group.length} complete</span></div>
+      <div class="panel lesson-list">${group.map((l) => `<a href="#/lesson/${l.id}" class="lesson-row"><span class="lesson-number ${done.has(l.id) ? 'complete' : ''}">${done.has(l.id) ? icon('check') : String(all.indexOf(l) + 1).padStart(2, '0')}</span><div><h3>${esc(l.title)}</h3><p>${esc(l.summary)}</p></div><span class="lesson-time">${icon('time', 15)} ${l.minutes} min</span></a>`).join('')}</div>`;
+    })
+    .join('')}`;
 }
 function readingLink(s) {
   return s.url
@@ -85,16 +142,19 @@ export function lessonPage(id) {
     index = all.indexOf(l),
     next = all[index + 1],
     { done } = getStats();
+  const scoreQuiz = setMode({ track: l.track, lesson: l.id, format: 'notation' }, 5);
   const refs = (l.sources || []).map((id) => byId.get(id)).filter(Boolean);
-  return `<div class="lesson-layout"><article class="lesson-article"><a class="eyebrow accent kicker-link" href="#/path/${track.id}">${esc(track.title)} · Lesson ${index + 1} of ${all.length}</a><h1>${esc(l.title)}</h1><p class="lede">${esc(l.summary)}</p><div class="meta-line">${icon('time', 16)} ${l.minutes} min <span>·</span> ${icon('piano', 16)} At the piano</div><div class="prose">${l.explanation.map((s) => `<p>${esc(s)}</p>`).join('')}</div>
-    <section class="example-box"><span class="eyebrow accent">Listening example</span><h2>${esc(l.example.title)}</h2><p>${esc(l.example.description)}</p><div class="note-strip">${l.example.events.map((e, i) => `<span data-example-step="${i}">${esc(e.label || 'Rest')}</span>`).join('')}</div><div class="play-controls"><button class="button primary" data-action="lesson-play" data-lesson="${l.id}">${icon('play', 15)} Play example</button><span>${icon('tempo', 15)} ${l.example.bpm} BPM</span></div></section>
+  return `<div class="lesson-layout"><article class="lesson-article"><a class="eyebrow accent kicker-link" href="#/path/${track.id}">${esc(track.title)} · Lesson ${index + 1} of ${all.length}</a><h1>${esc(l.title)}</h1><p class="lede">${esc(l.summary)}</p><div class="meta-line">${icon('time', 16)} ${l.minutes} min <span>·</span> ${icon('piano', 16)} At the piano</div><div class="lesson-reading">
+    ${scoreCard('lesson-' + l.id, l.example, { kind: 'lesson', title: l.example.title, description: l.example.description })}
+    <div class="lesson-score-links"><a class="text-link" data-open-quiz="${esc(scoreQuiz)}" href="#/quiz/${esc(scoreQuiz)}">Practice reading this score</a>${l.id === 'grand-staff-landmarks' ? '' : link('lesson/grand-staff-landmarks', 'How to read the grand staff', 'text-link')}</div>
+    <div class="prose">${l.explanation.map((s) => `<p>${esc(s)}</p>`).join('')}</div></div>
     <section><h2>At the keys</h2><ol class="drill">${l.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></section>
     <section class="mastery"><span class="eyebrow accent">Mastery check</span><p>${esc(l.check)}</p><div class="actions"><button type="button" class="button ${done.has(id) ? 'secondary' : 'primary'}" data-action="complete-lesson" data-lesson="${l.id}" ${done.has(id) ? 'disabled' : ''}>${icon('check', 17)} ${done.has(id) ? 'Lesson completed' : 'Mark lesson complete'}</button><a class="button secondary" href="#/quiz/lesson-${l.id}" data-open-quiz="lesson-${l.id}">${icon('quiz', 16)} Practice this lesson</a>${done.has(id) ? link(next ? 'lesson/' + next.id : 'quiz/' + track.id, next ? 'Next lesson' : 'Take the path quiz', 'button secondary') : ''}</div></section>
     <section class="readings"><h2>Further reading</h2>${refs.map((s) => `<div>${readingLink(s)}<small>${esc(s.author)} · ${esc(l.readings?.[s.id] || l.reading?.[s.id] || s.detail)}</small></div>`).join('')}</section></article>
     <aside class="panel syllabus"><span class="eyebrow accent">In this path</span><h2>${esc(track.title)}</h2>${meter(all.filter((v) => done.has(v.id)).length, all.length)}<ol>${all.map((v, i) => `<li><a href="#/lesson/${v.id}" ${v.id === id ? 'aria-current="page"' : ''}><span>${done.has(v.id) ? icon('check', 14) : i + 1}</span>${esc(v.title)}</a></li>`).join('')}</ol>${link('quiz/' + track.id, 'Practice with a quiz', 'text-link')}</aside></div>`;
 }
 export function libraryPage() {
-  return `${pageHead('Reference library', 'Find the books and public resources behind the lessons. Each lesson points to specific chapters or sections.')}<div class="filter-bar"><label class="search-field">${icon('search', 17)}<input id="library-search" type="search" aria-label="Search the reference library" placeholder="Search titles, authors, or topics"></label><select id="library-kind" aria-label="Filter source type"><option value="all">All sources</option><option value="book">Books</option><option value="web">Online resources</option></select></div><div id="source-list"></div><details class="credit panel"><summary>Piano recordings and artwork</summary><p>Offbeat plays a selection of Alexander Holm’s <a href="https://github.com/Tonejs/audio/tree/master/salamander" target="_blank" rel="noreferrer">Salamander Grand Piano</a> recordings under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>. Samples are pitch-shifted during playback. The studio photograph and six path prints are original AI-generated artwork.</p></details>`;
+  return `${pageHead('Reference library', 'Find the books and public resources behind the lessons. Each lesson points to specific chapters or sections.')}<div class="filter-bar"><label class="search-field">${icon('search', 17)}<input id="library-search" type="search" aria-label="Search the reference library" placeholder="Search titles, authors, or topics"></label><select id="library-kind" aria-label="Filter source type"><option value="all">All sources</option><option value="book">Books</option><option value="web">Online resources</option></select></div><div id="source-list"></div><details class="credit panel"><summary>Score engraving, piano recordings, and artwork</summary><p>Offbeat engraves its original scores with <a href="https://www.abcjs.net/" target="_blank" rel="noreferrer">abcjs</a>. The screen and the sampled piano use the same musical events.</p><p>Offbeat plays a selection of Alexander Holm’s <a href="https://github.com/Tonejs/audio/tree/master/salamander" target="_blank" rel="noreferrer">Salamander Grand Piano</a> recordings under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>. Samples are pitch-shifted during playback. The studio photograph and six path prints are original AI-generated artwork.</p></details>`;
 }
 export function updateLibrary() {
   const list = document.getElementById('source-list');

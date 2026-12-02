@@ -29,7 +29,8 @@ export function parseSet(mode) {
   if (track !== 'all' && !trackById.has(track)) return null;
   const topic = lessonById.get(lesson);
   if (lesson !== 'all' && (!topic || (track !== 'all' && topic.track !== track))) return null;
-  if (!['all', 'listening', 'written'].includes(format) || !setLengths.includes(count)) return null;
+  if (!['all', 'listening', 'written', 'notation'].includes(format) || !setLengths.includes(count))
+    return null;
   return { track, lesson, format, count };
 }
 export function setMode(filter, count) {
@@ -45,7 +46,12 @@ export function poolMatching({ track, lesson, format }) {
     (q) =>
       (track === 'all' || q.track === track) &&
       (lesson === 'all' || q.lesson === lesson) &&
-      (format === 'all' || (format === 'listening' ? Boolean(q.audio) : !q.audio)),
+      (format === 'all' ||
+        (format === 'notation'
+          ? q.scoreMode === 'read'
+          : format === 'listening'
+            ? Boolean(q.audio)
+            : !q.audio)),
   );
 }
 export function latestAnswers(events) {

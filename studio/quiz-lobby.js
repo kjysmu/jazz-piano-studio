@@ -98,7 +98,7 @@ function setBuilder() {
       <div class="builder-fields">
         <label>Learning path<select name="track" data-quiz-filter="track">${option('all', 'All six paths', filter.track)}${tracks.map((t) => option(t.id, t.title, filter.track)).join('')}</select></label>
         <label>Lesson<select name="lesson" data-quiz-filter="lesson">${lessonOptions()}</select></label>
-        <label>Question format<select name="format" data-quiz-filter="format">${option('all', 'Written and listening', filter.format)}${option('written', 'Written only', filter.format)}${option('listening', 'Listening only', filter.format)}</select></label>
+        <label>Question format<select name="format" data-quiz-filter="format">${option('all', 'Written and listening', filter.format)}${option('notation', 'Score reading', filter.format)}${option('written', 'Written only', filter.format)}${option('listening', 'Listening only', filter.format)}</select></label>
       </div>
       <div class="builder-footer"><span data-pool-size role="status">${esc(count.summary)}</span><button class="button primary" type="submit" ${count.target ? '' : 'disabled'}>${esc(count.button)}</button></div>
     </form></section>`;
@@ -132,10 +132,11 @@ export function quizRoom() {
   return `${pageHead('Quiz room', `${countLabel(questions.length)} explained questions, including ${countLabel(listen)} playable listening exercises.`)}
     <div class="quiz-feature-grid">
       <section class="checkin-feature"><span class="eyebrow">${icon('target', 15)} Practice check-in</span><h2>Find your next lesson</h2><p>Answer two questions from each path. Your results point to a lesson you can take straight to the piano.</p>
-        <div class="hero-actions"><a href="#/quiz/check-in" class="button light">${icon('play', 15)} ${checkLabel}</a><span>${checkCount ? `${checkCount} of 12 answered` : '12 written questions'}</span></div>
+        <div class="hero-actions"><a href="#/quiz/check-in" class="button light">${icon('play', 15)} ${checkLabel}</a><span>${checkCount ? `${checkCount} of 12 answered` : '12 questions'}</span></div>
       </section>
       <section class="panel daily-panel"><div class="daily-heading"><span class="stat-icon gold">${icon('calendar', 17)}</span><span class="eyebrow">${esc(new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</span></div><h2>Daily five</h2><p>Five questions across five paths. A new set each day.</p><div class="daily-count"><div class="daily-ticks" aria-hidden="true">${todayIds.map((id) => `<i class="${daily.has(id) ? 'filled' : ''}"></i>`).join('')}</div><span>${daily.size} / 5</span></div><a class="text-link" href="#/quiz/daily">${dailyLabel}</a></section>
     </div>
+    <a class="notation-entry" data-open-quiz="notation" href="#/quiz/notation"><span class="notation-emblem" aria-hidden="true">♫</span><span><strong>Score reading</strong><small>Read a phrase or voicing on the staff, then play it back.</small></span><span class="notation-start">Start set</span></a>
     <section class="quick-sets"><div class="section-head"><h2>Practice sets</h2><label class="inline-select">Questions per set <select id="quiz-length">${setLengths.map((n) => option(String(n), String(n), String(length))).join('')}</select></label></div>
       <div class="mode-grid">${quickSet('mixed', 'Mixed practice', 'Try unfamiliar questions across all six paths.', 'quiz', 'rose')}${quickSet('listening', 'Ear training', 'Listen for pitches, chords, rhythms, and form.', 'headphones', 'gold')}${quickSet('review', 'Missed questions', stats.mistakes.size ? plural(stats.mistakes.size, 'question') + ' ready to review.' : 'Questions you miss go into your review set.', 'repeat', 'green')}</div>
     </section>
