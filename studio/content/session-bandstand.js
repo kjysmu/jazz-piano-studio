@@ -1,4 +1,5 @@
 import { example, hit } from './score-study.js';
+import { change, chartScore } from './set-chart.js';
 
 export const sessionBandstandSources = [
   { id: 'sb-ride', type: 'web', title: 'Essential Elements for Jazz Ensemble · Drum Set', author: 'Hal Leonard', detail: 'The drum-set sample demonstrates a basic swing ride pattern and its relationship to the quarter-note bass line.', url: 'https://www.halleonard.com/dealers/bin/PromoBandOrchestraEejazzsampler.pdf' },
@@ -20,22 +21,6 @@ function piece(title, description, bpm, key, meter, measures) {
   return example(title, description, bpm, measures.flat(), { key, meter });
 }
 
-// The lead sheet and accompaniment share one sequence of actual chord changes.
-function change(root, quality, ...entries) {
-  const label = root.replace('b', '♭').replace('#', '♯') + quality;
-  return { root, quality, events: bar(label, ...entries) };
-}
-
-function completeHead(title, description, bpm, key, feel, measures, sections) {
-  const events = measures.flatMap((measure) => measure.flatMap((chord) => chord.events));
-  const bars = measures.map((measure) => measure.map((chord) => [
-    chord.root,
-    chord.quality,
-    chord.events.reduce((total, event) => total + event.beats, 0),
-  ]));
-  return example(title, description, bpm, events, { key, meter: '4/4', sections, band: { feel, bars } });
-}
-
 function windowSeatOpening() {
   return [
     [change('D', 'maj7', [0.5, 'D3 C#4 |'], [1, '| F#4'], [0.5, '| A4'], [1.5, 'A2 | B4'], [0.5, '| A4'])],
@@ -43,7 +28,7 @@ function windowSeatOpening() {
   ];
 }
 
-const windowSeat = completeHead('Window Seat', 'Sixteen bars of bossa in D. The first two bars return at bar 9, then the second phrase takes a different harmonic route.', 104, 'D', 'bossa', [
+const windowSeat = chartScore('Window Seat', 'Sixteen bars of bossa in D. The first two bars return at bar 9, then the second phrase takes a different harmonic route.', 104, 'D', '4/4', 'bossa', [
   ...windowSeatOpening(),
   [change('E', 'm7', [1, 'E3 D4 | G4'], [0.5, '| B4'], [1.5, '| D5'], [1, 'B2 | B4'])],
   [change('A', '7', [0.5, 'A2 G3 |'], [1, '| C#5'], [0.5, '| B4'], [1, 'E3 | G4'], [1, '| E4'])],
@@ -67,7 +52,7 @@ function locksmithHook() {
   return [change('F', '7', [1, 'F2 Eb3 | A4'], [2 / 3, '| C5'], [1 / 3, '| Bb4'], [1, 'C3 | A4'], [1, '| F4'])];
 }
 
-const locksmith = completeHead('The Locksmith', 'A twelve-bar jazz blues in F with a quick IV, a diminished passing chord and two written chords in each turnaround bar.', 108, 'F', 'swing', [
+const locksmith = chartScore('The Locksmith', 'A twelve-bar jazz blues in F with a quick IV, a diminished passing chord and two written chords in each turnaround bar.', 108, 'F', '4/4', 'swing', [
   locksmithHook(),
   [change('Bb', '7', [1, 'Bb2 Ab3 | D4'], [1, '| F4'], [1, 'F3 | Ab4'], [1, '| F4'])],
   locksmithHook(),

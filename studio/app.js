@@ -46,6 +46,7 @@ import {
 } from './piano-room.js';
 import { leaveMidi, toggleMidi } from './midi-input.js';
 import { bandPage, attachBand, leaveBand, bandAction, changeBand, bandAttack } from './bandstand.js';
+import { setListPage, setListAction, setAutoAdvance, migrateGuestSets } from './setlists.js';
 import { showFinder, updateFinder, finderKey } from './lesson-finder.js';
 import { catalogPage, updateCatalog, moreCatalog } from './catalog.js';
 
@@ -74,6 +75,7 @@ const names = {
   play: 'Play your answer',
   catalog: 'Lesson catalog',
   bandstand: 'The bandstand',
+  sets: 'Set lists',
 };
 let route = { page: 'overview' },
   mobileOpen = false;
@@ -88,8 +90,14 @@ function activeNav() {
   )
     return 'catalog/saved';
   return (
-    { path: 'paths', lesson: 'paths', catalog: 'paths', quiz: 'quizzes', play: 'quizzes' }[route.page] ||
-    route.page
+    {
+      path: 'paths',
+      lesson: 'paths',
+      catalog: 'paths',
+      quiz: 'quizzes',
+      play: 'quizzes',
+      sets: 'bandstand',
+    }[route.page] || route.page
   );
 }
 function navigationItem([to, glyph, label]) {
@@ -137,6 +145,7 @@ function drawContent() {
     quiz: () => quizPage(id),
     practice: practicePage,
     bandstand: () => bandPage(id),
+    sets: () => setListPage(id),
     play: () => pianoPage(id),
     catalog: () => catalogPage(readRoute().id),
     progress: progressPage,
@@ -258,6 +267,14 @@ document.addEventListener('click', async (e) => {
     showFinder();
     return;
   }
+  if (a.startsWith('set-')) {
+    if (a === 'set-restart') {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+    }
+    setListAction(a, el, drawContent);
+    return;
+  }
   if (a.startsWith('band-')) {
     await bandAction(a, el);
     return;
@@ -361,6 +378,14 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.id === 'set-auto') {
+    setAutoAdvance(el.checked);
+    return;
+  }
+  if (el.dataset.setField) {
+    setListAction('set-field', el, drawContent);
+    return;
+  }
   if (scoreRate(el)) return;
   if (changeBand(el)) return;
   if (el.id === 'piano-skill' || el.id === 'piano-key') {
@@ -395,6 +420,18 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'finder-term') updateFinder();
 });
 document.addEventListener('submit', (e) => {
+  if (e.target.id === 'tune-quiz-form') {
+    e.preventDefault();
+    const mode = 'tune-' + document.getElementById('quiz-tune').value;
+    prepareQuickSet(mode);
+    location.hash = '/quiz/' + mode;
+    return;
+  }
+  if (e.target.id === 'set-add') {
+    e.preventDefault();
+    setListAction('set-add', e.target, drawContent);
+    return;
+  }
   if (e.target.id === 'quiz-builder') {
     e.preventDefault();
     startBuiltSet(builderMode());
@@ -468,7 +505,10 @@ window.addEventListener('offbeat-progress', (e) => {
   if (status) status.textContent = syncState;
 });
 window.addEventListener('hashchange', () => navigate());
-window.addEventListener('offbeat-before-identity', leaveBand);
+window.addEventListener('offbeat-before-identity', (e) => {
+  leaveBand();
+  if (e.detail?.guestTarget) migrateGuestSets(e.detail.guestTarget);
+});
 window.addEventListener('pagehide', () => {
   leaveBand();
   leaveMidi();

@@ -4,6 +4,7 @@ import { questions } from './content/quizzes.js';
 import { accountKey, addEvent, getStats } from './progress.js';
 import { icon, esc, link, pageHead, dateKey } from './ui.js';
 import { stopSequence } from './audio.js';
+import { getChart } from './band-arrangements.js';
 import { getTrack, missingPage } from './learning.js';
 import { getQuizLength } from './quiz-lobby.js';
 import {
@@ -19,6 +20,7 @@ import {
   questionById,
   recommendPractice,
   recordedChoices,
+  tuneQuizIds,
 } from './quiz-planner.js';
 
 const runs = new Map();
@@ -31,7 +33,20 @@ const labels = {
   review: 'Missed questions',
 };
 const isChoice = (value) => Number.isInteger(value) && value >= 0 && value < 4;
+function tuneFor(mode) {
+  return mode.startsWith('tune-') && getChart(mode.slice(5).split('?')[0]);
+}
+function tuneReturn(chart) {
+  const query = new URLSearchParams(location.hash.split('?')[1]);
+  const set = query.get('set'),
+    slot = Number(query.get('slot'));
+  const suffix =
+    set && Number.isInteger(slot) && slot > 0 ? '?set=' + encodeURIComponent(set) + '&slot=' + slot : '';
+  return 'bandstand/' + chart.id + suffix;
+}
 function modeLabel(mode) {
+  const chart = tuneFor(mode);
+  if (chart) return chart.title + ' · Tune quiz';
   if (Object.hasOwn(labels, mode)) return labels[mode];
   if (mode.startsWith('lesson-')) return lessonById.get(mode.slice(7))?.title;
   const filter = parseSet(mode);
@@ -90,6 +105,7 @@ function openPool(mode, stats, filter) {
   return questions.filter((q) => q.track === mode);
 }
 function getRun(mode, fresh = false) {
+  if (mode.startsWith('tune-')) mode = mode.split('?')[0];
   let run = fresh ? null : savedRun(mode);
   const fixed = mode === 'daily' || mode === 'check-in';
   if (run && !fixed) return run;
@@ -104,6 +120,9 @@ function getRun(mode, fresh = false) {
       (run.id !== id || run.ids.length !== ids.length || ids.some((qid, i) => run.ids[i] !== qid))
     )
       run = null;
+  } else if (tuneFor(mode)) {
+    ids = tuneQuizIds(tuneFor(mode).id, latestAnswers(stats.list));
+    id = crypto.randomUUID();
   } else {
     const filter = parseSet(mode),
       pool = openPool(mode, stats, filter);
@@ -175,8 +194,9 @@ export function quizPage(mode) {
     graded = Number.isInteger(r.answers[r.index]),
     selected = graded ? r.answers[r.index] : r.chosen;
   const correct = selected === q.answer;
-  const view = questionScore(q);
-  return `<div class="quiz-focus"><div class="section-head quiz-top"><a class="text-link" href="#/quizzes">Quiz room</a><span class="eyebrow">${esc(modeLabel(mode))}</span></div><div class="panel question-card" data-item="${esc(q.id)}" data-run="${esc(r.id)}"><div class="question-meta"><span class="eyebrow accent">Question ${r.index + 1} of ${r.ids.length}</span><span>${esc(getTrack(q.track).title)}</span></div><div class="quiz-line"><span style="width:${(100 * (r.index + 1)) / r.ids.length}%"></span></div><h1>${esc(q.questionText || q.prompt)}</h1>${scoreCard('question-' + q.id, view.score, { ...view, description: q.scoreCaption || view.description, graded })}<div class="answer-list" role="group" aria-label="Answer choices">${q.choices
+  const view = questionScore(q),
+    tune = tuneFor(mode);
+  return `<div class="quiz-focus"><div class="section-head quiz-top">${tune ? link(tuneReturn(tune), 'Return to tune', 'text-link', 'bandstand') : link('quizzes', 'Quiz room', 'text-link')}<span class="eyebrow">${esc(modeLabel(mode))}</span></div><div class="panel question-card" data-item="${esc(q.id)}" data-run="${esc(r.id)}"><div class="question-meta"><span class="eyebrow accent">Question ${r.index + 1} of ${r.ids.length}</span><span>${esc(getTrack(q.track).title)}</span></div><div class="quiz-line"><span style="width:${(100 * (r.index + 1)) / r.ids.length}%"></span></div><h1>${esc(q.questionText || q.prompt)}</h1>${scoreCard('question-' + q.id, view.score, { ...view, description: q.scoreCaption || view.description, graded })}<div class="answer-list" role="group" aria-label="Answer choices">${q.choices
     .map((c, i) => {
       const state = graded
         ? i === q.answer
@@ -197,7 +217,16 @@ function results(r) {
   const scores = pathScores(r),
     stats = getStats();
   const score = scores.reduce((n, path) => n + path.correct, 0);
-  const next = recommendPractice(r, stats.done);
+  const tune = tuneFor(r.mode);
+  const next = tune
+    ? {
+        title: 'Play ' + tune.title,
+        reason: 'Take the passage you found hardest back to the band.',
+        detail: 'Play it once at a slower tempo, then put it into a full chorus.',
+        route: tuneReturn(tune),
+        action: 'Return to tune',
+      }
+    : recommendPractice(r, stats.done);
   const again = ['daily', 'check-in'].includes(r.mode)
     ? '<a class="button secondary" data-open-quiz="mixed" href="#/quiz/mixed">Practice another set</a>'
     : '<button class="button secondary" data-action="quiz-fresh">Start another set</button>';

@@ -51,12 +51,16 @@ function sample(midi) {
   return loads.get(root);
 }
 
-function voice(midi, at, length, velocity = 1) {
+export function primePiano(pitches) {
+  return Promise.all([...new Set(pitches.map((n) => closest(n)[0]))].map(sample));
+}
+
+export function pianoVoice(midi, at, length, velocity = 1, destination) {
   const ac = audio();
   const root = closest(midi)[0];
   const buffer = buffers.get(root);
   const gain = ac.createGain();
-  gain.connect(output);
+  gain.connect(destination || output);
   let node;
   if (buffer) {
     node = ac.createBufferSource();
@@ -102,7 +106,7 @@ export function audioGraph() {
 export function playKey(midi, velocity = 1) {
   const ac = audio();
   void sample(midi);
-  return voice(midi, ac.currentTime + 0.005, null, velocity);
+  return pianoVoice(midi, ac.currentTime + 0.005, null, velocity);
 }
 
 let sequenceId = 0,
@@ -127,8 +131,10 @@ export async function playSequence(example, { loop = false, onEvent, onEnd } = {
   finishCallback = onEnd;
   const ac = audio();
   if (ac.state === 'suspended') await ac.resume();
-  const tones = new Set(example.events.flatMap((e) => e.notes).map((n) => closest(n)[0]));
-  await Promise.race([Promise.all([...tones].map(sample)), new Promise((r) => setTimeout(r, 1200))]);
+  await Promise.race([
+    primePiano(example.events.flatMap((e) => e.notes)),
+    new Promise((r) => setTimeout(r, 1200)),
+  ]);
   if (token !== sequenceId) return;
   const beat = 60 / example.bpm;
   let next = ac.currentTime + 0.06,
@@ -141,7 +147,7 @@ export async function playSequence(example, { loop = false, onEvent, onEnd } = {
         time = next;
       const span = event.beats * beat;
       for (const note of event.notes) {
-        const release = voice(
+        const release = pianoVoice(
           note,
           time,
           Math.max(0.045, span * 0.93),

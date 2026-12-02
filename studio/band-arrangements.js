@@ -8,7 +8,15 @@ const originals = {
   'footbridge-waltz-performance': 'waltz',
   'market-after-dark-performance': 'funk',
 };
-export const feelNames = { swing: 'Swing', waltz: 'Jazz waltz', funk: 'Jazz funk', bossa: 'Bossa nova' };
+export const feelNames = {
+  swing: 'Swing',
+  waltz: 'Jazz waltz',
+  funk: 'Jazz funk',
+  bossa: 'Bossa nova',
+  ballad: 'Brush ballad',
+  shuffle: 'Blues shuffle',
+  son: '2–3 son clave',
+};
 const intervals = {
   '': [0, 4, 7],
   maj7: [0, 4, 7, 11],
@@ -63,11 +71,13 @@ function chartFor(lesson) {
   return {
     id: lesson.id,
     title: score.title,
+    edition: lesson.edition,
     score,
     feel: score.band?.feel || originals[lesson.id],
     meter,
     bars,
     trailingRest,
+    pickupBar: score.band?.introBars === 1,
     sections: score.sections || [{ name: 'Full form', firstBar: 1, lastBar: bars.length }],
   };
 }
@@ -80,10 +90,17 @@ export function rangeFor(chart, index) {
     ? { first: part.firstBar - 1, last: part.lastBar - 1 }
     : { first: 0, last: chart.bars.length - 1 };
 }
+// In full-form playback a written pickup occupies the count-in. Later choruses start on the downbeat.
+export function usesPickup(chart, range) {
+  return chart.pickupBar && range.first === 0 && range.last > 0;
+}
+export function chorusBeats(chart, range) {
+  return (range.last - range.first + 1 - Number(usesPickup(chart, range))) * chart.meter;
+}
 export function formPosition(chart, range, beat) {
-  const span = (range.last - range.first + 1) * chart.meter;
+  const span = chorusBeats(chart, range);
   const local = Math.max(0, beat) % span,
-    bar = range.first + Math.floor(local / chart.meter),
+    bar = range.first + Number(usesPickup(chart, range)) + Math.floor(local / chart.meter),
     within = local % chart.meter;
   let elapsed = 0;
   const changes = chart.bars[bar];
@@ -130,6 +147,19 @@ function bassNotes(changes, next, feel) {
       push(1.5, root, 0.42, 0.68);
       push(2, fifth, 1.25, 0.9);
       push(3.5, fifth, 0.42, 0.68);
+    } else if (feel === 'ballad') {
+      push(0, root, 1.85, 0.82);
+      push(2, fifth, 1.7, 0.68);
+    } else if (feel === 'son') {
+      push(0, root, 1.22, 0.9);
+      push(1.5, fifth, 1.25, 0.83);
+      push(3, root, 0.9, 0.94);
+    } else if (feel === 'shuffle') {
+      const sixth = bassRegister(c.root + 9);
+      push(0, root, 0.84);
+      push(1, fifth, 0.8, 0.83);
+      push(2, sixth, 0.79, 0.9);
+      push(3, fifth, 0.75, 0.79);
     } else if (feel === 'funk') {
       push(0, root, 0.72);
       push(0.75, root, 0.23, 0.72);
@@ -162,6 +192,26 @@ function drumNotes(feel, meter, bar) {
     for (const t of bar % 2 ? [1, 2, 3.5] : [0, 1.5, 3]) hit('rim', t, 0.7);
     hit('kick', 0, 0.7);
     hit('kick', 2, 0.57);
+  } else if (feel === 'son') {
+    for (let i = 0; i < 8; i++) hit('hat', i / 2, i % 2 ? 0.28 : 0.43);
+    for (const t of bar % 2 === 0 ? [1, 2] : [0, 1.5, 3]) hit('rim', t, 0.96);
+    hit('kick', 0, 0.54);
+    hit('kick', 2.5, 0.47);
+  } else if (feel === 'ballad') {
+    hit('brush', 0, 0.72);
+    hit('brush', 2, 0.6);
+    hit('hat', 1, 0.35);
+    hit('hat', 3, 0.4);
+    hit('kick', 0, 0.34);
+  } else if (feel === 'shuffle') {
+    for (let i = 0; i < 4; i++) {
+      hit('hat', i, i % 2 ? 0.78 : 0.6);
+      hit('hat', i + 2 / 3, 0.4);
+    }
+    hit('kick', 0, 0.81);
+    hit('kick', 2, 0.72);
+    hit('snare', 1, 0.85);
+    hit('snare', 3, 0.9);
   } else if (feel === 'funk') {
     for (let i = 0; i < 8; i++) hit('hat', i / 2, i % 2 ? 0.46 : 0.72);
     for (const t of [0, 1.5, 2.5]) hit('kick', t, 0.84);
@@ -185,15 +235,37 @@ function drumNotes(feel, meter, bar) {
   return hits;
 }
 // Beat zero is the first written downbeat. Count-in clicks occupy negative beats.
-export function bandPlan(chart, range, choruses = 1) {
+function addPianoPass(items, events, start) {
+  let at = start;
+  for (const event of events) {
+    if (event.notes.length)
+      items.push({ type: 'piano', beat: at, notes: event.notes, length: event.beats });
+    at += event.beats;
+  }
+}
+
+export function bandPlan(chart, range, choruses = 1, guide = 'off') {
   const items = [];
   for (let i = 0; i < chart.meter; i++)
     items.push({ type: 'count', beat: i - chart.meter, level: i === 0 ? 1 : 0.7 });
+  const pickup = usesPickup(chart, range);
+  const first = range.first + Number(pickup);
+  const guideEvents =
+    guide === 'off' ? [] : passage(chart.score, first, 0, range.last - first + 1).events;
+  const pickupEvents = pickup && guide !== 'off' ? passage(chart.score, 0).events : [];
   let offset = 0;
   for (let chorus = 0; chorus < choruses; chorus++) {
-    for (let bar = range.first; bar <= range.last; bar++) {
+    if (guide === 'all' || (guide === 'heads' && (chorus === 0 || chorus === choruses - 1))) {
+      addPianoPass(items, pickupEvents, offset - chart.meter);
+      addPianoPass(items, guideEvents, offset);
+    }
+    for (let bar = first; bar <= range.last; bar++) {
+      if (chart.pickupBar && bar === 0) {
+        offset += chart.meter;
+        continue;
+      }
       const changes = chart.bars[bar],
-        next = chart.bars[bar === range.last ? range.first : bar + 1][0];
+        next = chart.bars[bar === range.last ? first : bar + 1][0];
       const playable = chart.meter - (bar === chart.bars.length - 1 ? chart.trailingRest : 0);
       const sounds = [
         ...bassNotes(changes, next, chart.feel),

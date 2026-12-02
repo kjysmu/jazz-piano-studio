@@ -65,8 +65,8 @@ export function overview() {
   const checked = recordedChoices(checkInId, checkInIds, stats.list).size;
   return `<div class="desk-head">${pageHead('Studio overview', '', dateStamp())}</div>
     <section class="trio-feature" aria-labelledby="trio-title"><img src="./assets/session-piano.webp" alt="A pianist rehearses with an upright bassist and a drummer playing brushes." width="1600" height="800" fetchpriority="high">
-    <div class="trio-copy"><span class="trio-label">${icon('bandstand', 16)} Bass &amp; drums play-along</span><h2 id="trio-title">The <em>bandstand</em></h2><p>Choose a chart, play a chorus with the rhythm section, and listen back to your take.</p>
-    <div class="trio-actions">${link('bandstand', 'Open the bandstand', 'button light', 'play')}${link('catalog/sessions', 'Explore session studies', 'trio-link')}</div></div></section>
+    <div class="trio-copy"><span class="trio-label">${icon('bandstand', 16)} Bass &amp; drums play-along</span><h2 id="trio-title">The <em>bandstand</em></h2><p>Play a tune with bass and drums, or rehearse a full set from the first count-in to the last chorus.</p>
+    <div class="trio-actions">${link('bandstand', 'Open the bandstand', 'button light', 'play')}${link('sets/club', 'Rehearse a full set', 'trio-link')}</div></div></section>
     <section class="desk-section"><div class="section-head"><h2>On your music stand</h2>${link('catalog/saved', saved.size ? 'Saved lessons (' + saved.size + ')' : 'Saved lessons', 'text-link', 'bookmark')}</div>
     <div class="desk-split"><article class="desk-lesson panel"><a class="desk-print" href="#/path/${featured.id}" aria-label="${esc(featured.title)} learning path"><img src="./assets/path-${featured.id}.webp" width="720" height="352" alt=""></a>
     <div><span class="eyebrow accent">${recent ? 'Continue studying' : 'First score'} · ${esc(featured.title)}</span><h3><a href="#/lesson/${next.id}">${esc(next.title)}</a></h3><p>${esc(next.summary)}</p>${link('lesson/' + next.id, recent ? 'Open lesson' : 'Start learning', 'text-link', 'book')}<small>${next.minutes} min</small></div></article>${snapshot(stats)}</div></section>
@@ -144,17 +144,19 @@ export function pathPage(id) {
   const completed = all.filter((l) => done.has(l.id)).length,
     next = all.find((l) => !done.has(l.id)) || all[0];
   return `<div class="path-intro panel"><div class="path-intro-copy"><span class="eyebrow accent">Learning path ${pathNum(track)} · ${esc(track.level)}</span><h1>${esc(track.title)}</h1><p>${esc(track.description)}</p><div class="meta-line">${icon('book', 16)} ${plural(all.length, 'lesson')} <span>·</span> ${icon('time', 16)} ${all.reduce((n, l) => n + l.minutes, 0)} min</div><div class="actions">${link('lesson/' + next.id, completed ? (completed === all.length ? 'Revisit the path' : 'Continue learning') : 'Start this path', 'button primary', 'play')}<a class="button secondary" data-open-quiz="${track.id}" href="#/quiz/${track.id}">${icon('quiz', 16)} Take a path quiz</a></div></div><img src="./assets/path-${id}.webp" alt="" width="720" height="352"></div>
-  ${['Core studies', 'Further studies', 'Workshops', 'Session studies']
+  ${['Core studies', 'Further studies', 'Workshops', 'Session studies', 'Set repertoire']
     .map((collection) => {
       const group = all.filter(
         (l) =>
-          (l.session
-            ? 'Session studies'
-            : l.workshop
-              ? 'Workshops'
-              : l.extended
-                ? 'Further studies'
-                : 'Core studies') === collection,
+          (l.setTune
+            ? 'Set repertoire'
+            : l.session
+              ? 'Session studies'
+              : l.workshop
+                ? 'Workshops'
+                : l.extended
+                  ? 'Further studies'
+                  : 'Core studies') === collection,
       );
       if (!group.length) return '';
       return `<div class="section-head lesson-group"><h2>${collection}</h2><span class="muted">${group.filter((l) => done.has(l.id)).length} of ${group.length} complete</span></div>
@@ -254,6 +256,7 @@ export function progressPage() {
     .slice(-10)
     .reverse();
   const takes = s.list.filter((e) => e.type === 'take');
+  const setTunes = s.list.filter((e) => e.type === 'set-tune').length;
   const seconds = Math.round(takes.reduce((n, e) => n + e.seconds, 0));
   const recordedTime =
     seconds < 60 ? plural(seconds, 'second') : `${Math.floor(seconds / 60)} min ${seconds % 60} sec`;
@@ -265,7 +268,7 @@ export function progressPage() {
     })
     .join(
       '',
-    )}</section><div class="stack"><section class="panel pane"><h2>Practice calendar</h2>${weekStrip(s)}</section><section class="panel pane"><span class="eyebrow accent">Quiz review</span><h2>Missed questions</h2><p>${s.mistakes.size ? plural(s.mistakes.size, 'question') + ' ready to revisit.' : 'Questions you miss will appear here.'}</p>${link(s.mistakes.size ? 'quiz/review' : 'quizzes', s.mistakes.size ? 'Review mistakes' : 'Open quiz room', 'button secondary', 'quiz')}</section></div></div><section class="panel pane band-progress"><div class="split-head"><div><h2>Recorded practice</h2><p>${plural(takes.length, 'take')} · ${recordedTime} at the bandstand</p></div>${link('bandstand', 'Open the bandstand', 'text-link', 'bandstand')}</div></section>${pianoProgress(s.list)}${bankCoverage(s)}<section class="panel pane activity"><h2>Recent activity</h2>${
+    )}</section><div class="stack"><section class="panel pane"><h2>Practice calendar</h2>${weekStrip(s)}</section><section class="panel pane"><span class="eyebrow accent">Quiz review</span><h2>Missed questions</h2><p>${s.mistakes.size ? plural(s.mistakes.size, 'question') + ' ready to revisit.' : 'Questions you miss will appear here.'}</p>${link(s.mistakes.size ? 'quiz/review' : 'quizzes', s.mistakes.size ? 'Review mistakes' : 'Open quiz room', 'button secondary', 'quiz')}</section></div></div><section class="panel pane band-progress"><div class="split-head"><div><h2>Bandstand practice</h2><p>${plural(takes.length, 'take')} · ${recordedTime} recorded</p>${setTunes ? '<p>' + plural(setTunes, 'tune') + ' played in set rehearsals</p>' : ''}</div>${link('bandstand', 'Open the bandstand', 'text-link', 'bandstand')}</div></section>${pianoProgress(s.list)}${bankCoverage(s)}<section class="panel pane activity"><h2>Recent activity</h2>${
     latest.length
       ? latest
           .map((e) => {
@@ -276,7 +279,7 @@ export function progressPage() {
                   ? questionById.get(e.item)?.prompt
                   : e.type === 'keyboard'
                     ? pianoActivity(e.item)
-                    : e.type === 'take'
+                    : e.type === 'take' || e.type === 'set-tune'
                       ? getChart(e.item)?.title
                       : e.item;
             const action =
@@ -290,9 +293,11 @@ export function progressPage() {
                     ? e.correct
                       ? 'Piano exercise · passed'
                       : 'Piano exercise · review'
-                    : e.type === 'take'
-                      ? 'Recorded take · ' + e.bpm + ' BPM'
-                      : plural(e.minutes, 'minute') + ' of practice';
+                    : e.type === 'set-tune'
+                      ? 'Set rehearsal · Tune ' + (e.slot + 1) + ' of ' + e.total
+                      : e.type === 'take'
+                        ? 'Recorded take · ' + e.bpm + ' BPM'
+                        : plural(e.minutes, 'minute') + ' of practice';
             return `<div class="activity-row"><span class="stat-icon ${e.type === 'practice' ? 'green' : 'rose'}">${icon(e.type === 'lesson' ? 'book' : e.type === 'answer' ? 'quiz' : 'piano', 17)}</span><div><strong>${esc(action)}</strong><small>${esc(label || e.item)}</small></div><time>${esc(new Date(e.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</time></div>`;
           })
           .join('')

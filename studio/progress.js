@@ -46,6 +46,19 @@ let lastPull = 0;
 let storageOK = true;
 const eventPrefix = (scope) => prefix + 'events:' + encodeURIComponent(scope) + ':';
 
+function validTempoAndLength(event) {
+  return (
+    Number.isFinite(event.seconds) &&
+    event.seconds > 0 &&
+    event.seconds <= 3600 &&
+    Number.isInteger(event.bpm) &&
+    event.bpm >= 45 &&
+    event.bpm <= 220 &&
+    Number.isInteger(event.choruses) &&
+    event.choruses >= 1 &&
+    event.choruses <= 8
+  );
+}
 function valid(event) {
   if (
     !event ||
@@ -59,21 +72,26 @@ function valid(event) {
     return false;
   if (event.type === 'answer' || event.type === 'keyboard') return typeof event.correct === 'boolean';
   if (event.type === 'bookmark') return typeof event.saved === 'boolean';
+  if (event.type === 'set-tune')
+    return (
+      typeof event.run === 'string' &&
+      event.run.length <= 100 &&
+      typeof event.program === 'string' &&
+      event.program.length <= 100 &&
+      Number.isSafeInteger(event.slot) &&
+      event.slot >= 0 &&
+      Number.isSafeInteger(event.total) &&
+      event.slot < event.total &&
+      typeof event.recorded === 'boolean' &&
+      validTempoAndLength(event)
+    );
   if (event.type === 'take')
     return (
-      Number.isFinite(event.seconds) &&
-      event.seconds > 0 &&
-      event.seconds <= 3600 &&
-      Number.isInteger(event.bpm) &&
-      event.bpm >= 45 &&
-      event.bpm <= 220 &&
+      validTempoAndLength(event) &&
       Number.isSafeInteger(event.first) &&
       event.first >= 1 &&
       Number.isSafeInteger(event.last) &&
       event.last >= event.first &&
-      Number.isInteger(event.choruses) &&
-      event.choruses >= 1 &&
-      event.choruses <= 3 &&
       (event.source === 'keys' || event.source === 'mic')
     );
   if (event.type === 'practice')
@@ -138,7 +156,8 @@ export function getStats() {
     minutes = 0;
   for (const event of list) {
     if (event.type !== 'bookmark') days.add(event.day);
-    if (event.type === 'take') takeSeconds += event.seconds;
+    if (event.type === 'take' || (event.type === 'set-tune' && !event.recorded))
+      takeSeconds += event.seconds;
     if (event.type === 'lesson') done.add(event.item);
     if (event.type === 'answer') {
       answers++;
@@ -211,7 +230,12 @@ async function useIdentity(user, mergeGuest) {
   const id = user?.uuid || user?.id || user?.username;
   if (typeof id !== 'string' || !id)
     throw new Error('The account service returned an incomplete profile.');
-  if (accountKey() !== id) window.dispatchEvent(new Event('offbeat-before-identity'));
+  if (accountKey() !== id)
+    window.dispatchEvent(
+      new CustomEvent('offbeat-before-identity', {
+        detail: { guestTarget: !account && mergeGuest ? id : null },
+      }),
+    );
   const oldGuest = !account && mergeGuest ? [...records.values()] : [];
   account = { id, name: user.username || 'Studio member' };
   identityVerified = true;

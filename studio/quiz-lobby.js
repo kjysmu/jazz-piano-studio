@@ -1,5 +1,6 @@
 import { tracks, lessons } from './content/curriculum.js';
 import { questions } from './content/quizzes.js';
+import { charts } from './band-arrangements.js';
 import { getStats } from './progress.js';
 import { icon, esc, pageHead, dateKey, plural } from './ui.js';
 import {
@@ -138,6 +139,15 @@ export function quizRoom() {
     </div>
     <a class="notation-entry" data-open-quiz="notation" href="#/quiz/notation"><span class="notation-emblem" aria-hidden="true">♫</span><span><strong>Score reading</strong><small>Read a phrase or voicing on the staff, then play it back.</small></span><span class="notation-start">Start set</span></a>
     <a class="notation-entry piano-entry" href="#/play"><span class="notation-emblem">${icon('piano', 23)}</span><span><strong>Play your answer</strong><small>Read the cue and play a line or voicing in any of twelve keys.</small></span><span class="notation-start">Open piano</span></a>
+    <section class="panel chart-quizzes"><div><h2>Bandstand tune quizzes</h2><p>Eight questions on one head. Read the score, listen to two excerpts, then take the tune back to the band.</p></div>
+      <form id="tune-quiz-form"><label for="quiz-tune">Tune</label><div><select id="quiz-tune">${[
+        ...charts,
+      ]
+        .sort((a, b) => a.title.localeCompare(b.title))
+        .map((c) => option(c.id, c.title, 'set-newsprint'))
+        .join(
+          '',
+        )}</select><button class="button secondary" type="submit">Start tune quiz</button></div></form></section>
     <section class="quick-sets"><div class="section-head"><h2>Practice sets</h2><label class="inline-select">Questions per set <select id="quiz-length">${setLengths.map((n) => option(String(n), String(n), String(length))).join('')}</select></label></div>
       <div class="mode-grid">${quickSet('mixed', 'Mixed practice', 'Try unfamiliar questions across all six paths.', 'quiz', 'rose')}${quickSet('listening', 'Ear training', 'Listen for pitches, chords, rhythms, and form.', 'headphones', 'gold')}${quickSet('review', 'Missed questions', stats.mistakes.size ? plural(stats.mistakes.size, 'question') + ' ready to review.' : 'Questions you miss go into your review set.', 'repeat', 'green')}</div>
     </section>

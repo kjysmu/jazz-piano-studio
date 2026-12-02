@@ -1,4 +1,5 @@
 import { lessons, tracks } from './content/curriculum.js';
+import { getChart } from './band-arrangements.js';
 import { savedLessons } from './progress.js';
 import { esc, icon, pageHead, link, plural } from './ui.js';
 
@@ -7,6 +8,7 @@ const labels = {
   further: 'Further studies',
   workshops: 'Workshops',
   sessions: 'Session studies',
+  bandstand: 'Bandstand tunes',
 };
 const normalize = (str) =>
   str
@@ -21,7 +23,16 @@ const trackNames = new Map(tracks.map((t) => [t.id, t.title]));
 const index = lessons.map((l) => ({
   lesson: l,
   track: trackNames.get(l.track),
-  collection: l.session ? 'sessions' : l.workshop ? 'workshops' : l.extended ? 'further' : 'core',
+  band: Boolean(getChart(l.id)),
+  collection: l.setTune
+    ? 'bandstand'
+    : l.session
+      ? 'sessions'
+      : l.workshop
+        ? 'workshops'
+        : l.extended
+          ? 'further'
+          : 'core',
   title: normalize(l.title),
   text: normalize(
     [l.title, l.summary, l.example.title, trackNames.get(l.track), ...l.explanation, ...l.steps].join(
@@ -57,7 +68,7 @@ export function searchLessons(term, track = '', collection = '', saved) {
   const rows = index.filter(
     (row) =>
       (!track || row.lesson.track === track) &&
-      (!collection || row.collection === collection) &&
+      (!collection || (collection === 'bandstand' ? row.band : row.collection === collection)) &&
       (!saved || saved.has(row.lesson.id)) &&
       words.every((w) => row.text.includes(w)),
   );

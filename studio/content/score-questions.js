@@ -1,5 +1,6 @@
 import { lessons, tracks } from './curriculum.js';
 import { makeStudyQuestion } from './study-question.js';
+import { passage } from '../score-model.js';
 import { midiForPitch, pitchForMidi, splitPitch } from './score-study.js';
 
 // Every source excerpt starts on an actual barline. A single event keeps its full duration,
@@ -169,15 +170,29 @@ function makeStudy(lesson, studyNumber) {
   }
   const checks = lesson.scoreChecks ?? lesson.example.scoreChecks ?? existingChecks[lesson.id] ?? [];
   for (const [i, check] of checks.entries()) {
+    const first = check.firstBar,
+      last = check.lastBar ?? first;
+    const caption = first
+      ? first === last
+        ? 'Bar ' + first
+        : 'Bars ' + first + '–' + last
+      : 'Full score';
+    const score = first
+      ? {
+          ...source.score,
+          startBar: first,
+          events: passage(source.score, first - 1, 0, last - first + 1).events,
+        }
+      : source.score;
     candidates.push({
       lesson: lesson.id,
       family: 'score-interpret-the-study',
       variant: 'check-' + (i + 1),
-      score: source.score,
+      score,
       mode: 'read',
-      prompt: check.prompt + ' (Full score from “' + lesson.title + '”.)',
+      prompt: check.prompt + ' (' + caption + ' from “' + lesson.title + '”.)',
       questionText: check.prompt,
-      scoreCaption: 'Full score · ' + context,
+      scoreCaption: caption + ' · ' + (first ? lesson.example.title : context),
       choices: check.choices,
       explanation: check.explanation,
     });

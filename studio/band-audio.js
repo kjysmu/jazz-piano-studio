@@ -1,4 +1,4 @@
-import { audioGraph } from './audio.js';
+import { audioGraph, pianoVoice, primePiano } from './audio.js';
 import { bandPlan } from './band-arrangements.js';
 
 const noiseBuffers = new WeakMap();
@@ -20,10 +20,16 @@ const percussion = {
   rim: ['triangle', 1280, 620, 0.048, 0.11],
   count: ['triangle', 1190, 850, 0.04, 0.16],
   snare: ['bandpass', 2100, 0, 0.115, 0.24],
+  brush: ['bandpass', 1600, 0, 0.42, 0.15],
   hat: ['highpass', 6800, 0, 0.072, 0.16],
   ride: ['highpass', 4100, 0, 0.26, 0.14],
 };
 function sound(ac, bus, e, at, beat) {
+  if (e.type === 'piano') {
+    const level = 0.84 / Math.max(1, Math.sqrt(e.notes.length) * 0.68);
+    for (const note of e.notes) pianoVoice(note, at, e.length * beat * 0.95, level, bus);
+    return;
+  }
   const amp = ac.createGain();
   let node, filter, stopAt;
   if (e.type === 'bass') {
@@ -57,7 +63,7 @@ function sound(ac, bus, e, at, beat) {
       filter.Q.value = e.type === 'snare' ? 0.8 : 0.5;
     }
     amp.gain.setValueAtTime(0.0001, at);
-    amp.gain.exponentialRampToValueAtTime(volume * e.level, at + 0.002);
+    amp.gain.exponentialRampToValueAtTime(volume * e.level, at + (e.type === 'brush' ? 0.065 : 0.002));
     amp.gain.exponentialRampToValueAtTime(0.0001, at + duration);
     stopAt = at + duration + 0.008;
   }
@@ -81,10 +87,11 @@ export async function readyAudio() {
   return graph;
 }
 // The look-ahead scheduler uses the same audio clock as the piano. UI updates may arrive later.
-export function playBand(graph, chart, range, bpm, choruses, { onPosition, onFinish }) {
+export function playBand(graph, chart, range, bpm, choruses, { onPosition, onFinish, guide = 'off' }) {
   const { context: ac, output } = graph,
     beat = 60 / bpm,
-    plan = bandPlan(chart, range, choruses);
+    plan = bandPlan(chart, range, choruses, guide);
+  if (guide !== 'off') void primePiano(chart.score.events.flatMap((e) => e.notes));
   const bus = ac.createGain();
   bus.gain.value = 0.82;
   bus.connect(output);

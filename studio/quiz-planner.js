@@ -98,6 +98,32 @@ export function practiceQuestions(pool, count, history, balanceTracks = false, r
   return result;
 }
 
+// A tune quiz always visits the chart itself, the ear, and the written notes.
+export function tuneQuizIds(id, history, random = Math.random) {
+  const pool = questions.filter((q) => q.lesson === id && q.score);
+  const interpretation = (q) => q.family === 'score-interpret-the-study';
+  const draw = (items, length) => practiceQuestions(items, length, history, false, random);
+  const music = draw(pool.filter(interpretation), 4);
+  const ear = draw(
+    pool.filter((q) => q.scoreMode === 'listen'),
+    2,
+  );
+  const notes = draw(
+    pool.filter((q) => q.scoreMode === 'read' && !interpretation(q)),
+    8 - music.length - ear.length,
+  );
+  return [
+    music.shift(),
+    notes.shift(),
+    ear.shift(),
+    music.shift(),
+    notes.shift(),
+    ear.shift(),
+    ...music,
+    ...notes,
+  ].filter(Boolean);
+}
+
 function dailyEdition(pool, day) {
   let seed = 2166136261;
   for (const c of day) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0;

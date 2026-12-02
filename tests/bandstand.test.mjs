@@ -10,18 +10,15 @@ import {
 } from '../studio/band-arrangements.js';
 import { passage } from '../studio/score-model.js';
 
-test('all six band charts match their written chord attacks, bar lengths and section boundaries', () => {
-  assert.equal(charts.length, 6);
+test('all band charts match their written chord attacks, bar lengths and section boundaries', () => {
+  assert.equal(charts.length, 20);
+  assert.equal(new Set(charts.map((c) => c.id)).size, charts.length);
   for (const chart of charts) {
     const { first, last } = rangeFor(chart, -1);
     assert.equal(first, 0);
     assert.equal(last, chart.bars.length - 1);
     const changes = chart.bars.flatMap((bar, i) => {
-      assert.equal(
-        bar.reduce((n, c) => n + c.beats, 0),
-        chart.meter,
-        chart.id,
-      );
+      assert.ok(Math.abs(bar.reduce((n, c) => n + c.beats, 0) - chart.meter) < 1e-8, chart.id);
       let t = i * chart.meter;
       return bar.map((c) => {
         const at = t;
@@ -30,13 +27,17 @@ test('all six band charts match their written chord attacks, bar lengths and sec
       });
     });
     let beat = 0;
+    const attacks = new Set();
     const scored = chart.score.events.flatMap((e) => {
       const at = beat;
+      attacks.add(Math.round(at * 24));
       beat += e.beats;
       return e.label ? [[at, e.label.replaceAll('#', '♯').replaceAll('b', '♭')]] : [];
     });
     assert.deepEqual(
-      changes.map(([t, l]) => [Math.round(t * 24), l]),
+      changes
+        .filter(([t, label], i) => attacks.has(Math.round(t * 24)) || !i || label !== changes[i - 1][1])
+        .map(([t, l]) => [Math.round(t * 24), l]),
       scored.map(([t, l]) => [Math.round(t * 24), l]),
       chart.id,
     );

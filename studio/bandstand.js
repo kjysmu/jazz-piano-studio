@@ -1,4 +1,13 @@
-import { charts, getChart, feelNames, rangeFor, formPosition, scoreLine } from './band-arrangements.js';
+import {
+  charts,
+  getChart,
+  feelNames,
+  rangeFor,
+  formPosition,
+  scoreLine,
+  chorusBeats,
+  usesPickup,
+} from './band-arrangements.js';
 import {
   canRecord,
   canUseMic,
@@ -8,6 +17,8 @@ import {
   microphone,
   releaseStream,
 } from './band-audio.js';
+import { possibleChoruses, validChoruses, programRoute } from './set-programs.js';
+import { setContext, setDock, autoAdvance, completeSetTune, tuneQuizLink } from './setlists.js';
 import { saveTake, readTake, takeIds, removeTake, writeReflection } from './take-store.js';
 import { updateEntryScore, highlightScore } from './score-view.js';
 import { keyLabel } from './score-model.js';
@@ -18,6 +29,8 @@ import { playSequence, stopSequence, stopMetro } from './audio.js';
 import { pageHead, esc, link, icon, toast } from './ui.js';
 
 let chart,
+  rehearsal,
+  pendingBacking,
   settings,
   lineStart,
   lastBar,
@@ -33,6 +46,7 @@ const panel = () => document.getElementById('band-session');
 const selector = (id) => document.getElementById('band-' + id);
 const timeLabel = (seconds) =>
   Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+const guideModes = { off: 'Off', heads: 'First and last chorus', all: 'Every chorus' };
 const option = (value, text, selected) =>
   `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(text)}</option>`;
 const prefsKey = (id) => 'offbeat.band.' + encodeURIComponent(accountKey()) + '.' + id;
@@ -45,15 +59,20 @@ function readPrefs(id) {
 }
 function remember() {
   try {
-    localStorage.setItem(prefsKey(chart.id), JSON.stringify(settings));
+    const pref = rehearsal
+      ? { ...readPrefs(chart.id), input: settings.input, base: settings.base }
+      : settings;
+    localStorage.setItem(prefsKey(chart.id), JSON.stringify(pref));
     localStorage.setItem(prefsKey('last'), JSON.stringify(chart.id));
   } catch {}
 }
 function loadPrefs(c) {
-  const pref = readPrefs(c.id);
+  const pref = readPrefs(c.id),
+    guide = readPrefs('guide');
   return {
+    guide: Object.hasOwn(guideModes, guide) ? guide : 'off',
     bpm: Number.isInteger(pref.bpm) && pref.bpm >= 45 && pref.bpm <= 220 ? pref.bpm : c.score.bpm,
-    repeats: [1, 2, 3].includes(pref.repeats) ? pref.repeats : 1,
+    repeats: validChoruses(pref.repeats) ? pref.repeats : 1,
     section: c.sections[pref.section] ? Number(pref.section) : -1,
     input: pref.input === 'mic' && canUseMic() ? 'mic' : 'keys',
     base: [36, 48, 60].includes(pref.base) ? pref.base : 48,
@@ -66,8 +85,7 @@ function lineEnd() {
   return Math.min(range().last, lineStart + 3);
 }
 function nominalBeats() {
-  const { first, last } = range();
-  return (last - first + 1) * chart.meter * settings.repeats;
+  return chorusBeats(chart, range()) * settings.repeats;
 }
 function headerInfo() {
   return (
@@ -84,14 +102,22 @@ function instrument() {
   return `<div id="band-piano"><div class="split-head"><h3>Studio piano</h3><label class="inline-select">Range <select id="band-octave">${[36, 48, 60].map((n) => option(n, 'C' + (n / 12 - 1) + '–C' + (n / 12 + 1), settings.base)).join('')}</select></label></div>
     <p>Play the keys below, use the marked computer keys, or connect a MIDI keyboard.</p>${keyboard(settings.base)}${midiControls()}</div>`;
 }
-export function bandPage(id) {
+export function bandPage(route = '') {
+  const [id, query] = route.split('?');
   chart = id ? getChart(id) : getChart(readPrefs('last')) || charts[0];
+  rehearsal = chart && setContext(chart, new URLSearchParams(query));
   if (!chart)
     return (
       pageHead('Chart not found', 'Choose a tune from the bandstand.') +
       link('bandstand', 'Open the bandstand', 'button primary')
     );
   settings = loadPrefs(chart);
+  if (rehearsal)
+    Object.assign(settings, {
+      bpm: rehearsal.entry.bpm,
+      repeats: rehearsal.entry.choruses,
+      section: -1,
+    });
   remember();
   mobilePane = 'score';
   showSetup = false;
@@ -103,17 +129,25 @@ export function bandPage(id) {
   const form = chart.sections
     .map((s, i) => option(i, s.name + ' · ' + s.firstBar + '–' + s.lastBar, settings.section))
     .join('');
-  return `${pageHead('The bandstand', 'Rehearse a chart with bass and drums. Record a chorus and listen back.', link('lesson/' + chart.id, 'Open full lesson', 'button secondary', 'book'))}
-  <div id="band-session"><div class="band-setup" id="band-setup" data-expanded="false"><label>Chart<select id="band-chart">${charts.map((c) => option(c.id, c.title, chart.id)).join('')}</select></label>
+  const tools = `<div class="band-page-actions">${link('sets', 'Set lists', 'button secondary', 'paths')}${link('lesson/' + chart.id, 'Open full lesson', 'text-link', 'book')}${tuneQuizLink(chart.id, rehearsal)}</div>`;
+  const credit = chart.edition
+    ? `<a class="band-credit" href="${esc(chart.edition.url)}" target="_blank" rel="noopener noreferrer">${esc(chart.edition.label)}</a>`
+    : '';
+  return `${pageHead('The bandstand', rehearsal ? '' : 'Rehearse a chart with bass and drums, or play a full set.', tools)}
+  <div id="band-session" class="${rehearsal ? 'in-program' : ''}">${rehearsal ? '<div id="band-set-dock">' + setDock(rehearsal) + '</div>' : ''}<div class="band-setup" id="band-setup" data-expanded="false"><label>Chart<select id="band-chart">${charts.map((c) => option(c.id, c.title, chart.id)).join('')}</select></label>
   <label>Passage<select id="band-section">${option(-1, 'Full chorus', settings.section)}${form}</select></label>
   <label>Tempo (BPM)<input id="band-bpm" type="number" inputmode="numeric" min="45" max="220" step="1" value="${settings.bpm}"></label>
-  <label>Choruses<select id="band-repeats">${[1, 2, 3].map((n) => option(n, n, settings.repeats)).join('')}</select></label>
-  <label>Record from<select id="band-input">${option('keys', 'Studio piano / MIDI', settings.input)}${canUseMic() ? option('mic', 'Microphone', settings.input) : ''}</select></label></div>
+  <label>Choruses<select id="band-repeats">${possibleChoruses.map((n) => option(n, n, settings.repeats)).join('')}</select></label>
+  <label>Record from<select id="band-input">${option('keys', 'Studio piano / MIDI', settings.input)}${canUseMic() ? option('mic', 'Microphone', settings.input) : ''}</select></label>${rehearsal ? link('bandstand/' + chart.id, 'Practice this tune separately', 'text-link practice-separately') : ''}</div>
   <button class="compact-settings" data-action="band-settings" aria-controls="band-setup" aria-expanded="false"><span>Session settings</span><small id="band-settings-summary"></small>${icon('down', 14)}</button>
-  <section class="band-deck"><div class="deck-heading"><div><span class="eyebrow">${headerInfo()}</span><h2>${esc(chart.title)}</h2></div><div class="deck-time"><span id="band-status" role="status">Ready</span><strong id="band-clock">0:00</strong></div></div>
+  <section class="band-deck"><div class="deck-heading"><div><span class="eyebrow">${headerInfo()}</span><h2>${esc(chart.title)}</h2>${credit}</div><div class="deck-time"><span id="band-status" role="status">Ready</span><strong id="band-clock">0:00</strong></div></div>
   <div class="band-meter" aria-hidden="true"><i id="band-fill"></i></div>
   <div class="deck-controls"><div class="actions"><button class="button band-record" data-action="band-record">${icon('record', 16)} Record take</button><button class="button band-backing" data-action="band-backing">${icon('play', 15)} Play backing</button><button class="button band-stop" data-action="band-stop" hidden>${icon('stop', 16)} Stop</button></div>
-  <span id="band-position" class="deck-position"></span></div><p id="band-message" class="band-message" role="status"></p></section>
+  <span id="band-position" class="deck-position"></span></div><label class="band-guide">Piano guide for playback <select id="band-guide">${Object.entries(
+    guideModes,
+  )
+    .map(([id, name]) => option(id, name, settings.guide))
+    .join('')}</select></label><p id="band-message" class="band-message" role="status"></p></section>
   <div class="band-switch" role="group" aria-label="Bandstand view"><button data-action="band-view" data-pane="score" aria-pressed="true">${icon('book', 15)} Score</button><button data-action="band-view" data-pane="piano" aria-pressed="false">${icon('piano', 15)} Instrument</button></div><div class="band-workspace" data-pane="score"><section class="panel band-sheet" data-score-id="band-line"><div class="split-head"><h3>Music stand</h3><span class="band-bars" id="band-bars"></span></div>
    <div id="band-paper" class="score-paper" data-score-paper="band-line" role="group" aria-label="Written piano part"></div>
    <div class="band-sheet-foot"><button class="text-link" data-action="band-phrase">Hear phrase</button><div><button class="icon-button" data-action="band-prev" aria-label="Previous four bars">${icon('previous', 17)}</button><button class="icon-button" data-action="band-next" aria-label="Next four bars">${icon('next', 17)}</button></div></div></section>
@@ -142,8 +176,10 @@ function sync() {
   panel().querySelector('.band-workspace').dataset.pane = mobilePane;
   for (const tab of panel().querySelectorAll('[data-action="band-view"]'))
     tab.setAttribute('aria-pressed', String(tab.dataset.pane === mobilePane));
-  for (const id of ['chart', 'bpm', 'section', 'repeats', 'input']) selector(id).disabled = busy;
+  for (const id of ['chart', 'bpm', 'section', 'repeats', 'input'])
+    selector(id).disabled = busy || (Boolean(rehearsal) && id !== 'input');
   const button = (name) => panel().querySelector('[data-action="band-' + name + '"]');
+  selector('guide').disabled = busy;
   button('record').hidden = busy;
   button('record').disabled = !canRecord();
   button('backing').hidden = busy;
@@ -185,7 +221,9 @@ function position(beat) {
   selector('fill').style.width = (100 * Math.max(0, beat)) / nominalBeats() + '%';
   const f = formPosition(chart, range(), Math.min(nominalBeats() - 0.01, Math.max(0, beat)));
   selector('position').textContent = count
-    ? 'Enter on the next downbeat'
+    ? usesPickup(chart, range())
+      ? 'Play the written pickup during the count-in'
+      : 'Enter on the next downbeat'
     : 'Chorus ' + f.chorus + ' / ' + settings.repeats + ' · Bar ' + (f.bar + 1) + ' · ' + f.label;
   if (!count && f.bar !== lastBar) {
     lastBar = f.bar;
@@ -197,7 +235,12 @@ function idlePosition() {
   selector('status').textContent = 'Ready';
   selector('clock').textContent = timeLabel((nominalBeats() * 60) / settings.bpm);
   selector('position').textContent =
-    chart.meter + '-beat count-in · ' + (range().last - range().first + 1) + ' bars per chorus';
+    chart.meter +
+    '-beat count-in' +
+    (usesPickup(chart, range()) ? ' with pickup' : '') +
+    ' · ' +
+    chorusBeats(chart, range()) / chart.meter +
+    ' bars per chorus';
   selector('fill').style.width = '0%';
   delete selector('paper').dataset.playingBar;
   lastBar = null;
@@ -239,7 +282,10 @@ async function hearPhrase() {
   }
 }
 export function bandAttack() {
-  if (active?.recording && active.input === 'keys' && active.transport?.position() >= 0) active.notes++;
+  if (active?.recording && active.input === 'keys' && active.transport) {
+    const beat = active.transport.position();
+    if (beat >= 0 || (usesPickup(chart, active.range) && beat >= -chart.meter)) active.notes++;
+  }
 }
 async function begin(recording) {
   if (active || !panel() || (recording && !canRecord())) return;
@@ -248,6 +294,7 @@ async function begin(recording) {
     recording,
     input: settings.input,
     chart: chart.id,
+    rehearsal,
     range: range(),
     bpm: settings.bpm,
     repeats: settings.repeats,
@@ -292,7 +339,8 @@ async function begin(recording) {
     if (recording) job.capture = startCapture(audio, job.stream);
     job.transport = playBand(audio, chart, job.range, job.bpm, job.repeats, {
       onPosition: position,
-      onFinish: () => void finish(),
+      guide: recording ? 'off' : settings.guide,
+      onFinish: () => void finish(true),
     });
   } catch (error) {
     releaseStream(job.stream);
@@ -309,7 +357,7 @@ async function begin(recording) {
     );
   }
 }
-async function finish() {
+async function finish(naturalEnd = false) {
   const job = active;
   if (!job) return;
   const originPanel = panel();
@@ -317,11 +365,30 @@ async function finish() {
   const seconds = job.transport?.seconds() || 0;
   job.transport?.stop();
   idlePosition();
+  const meaningful = Boolean(job.capture) && seconds > 0.15 && (job.input === 'mic' || job.notes > 0);
+  if (naturalEnd && job.rehearsal && job.owner === accountKey()) {
+    const { program, index } = job.rehearsal;
+    const sameRun = completeSetTune(job.rehearsal, seconds, meaningful);
+    if (selector('set-dock')) selector('set-dock').innerHTML = setDock(job.rehearsal);
+    if (!job.recording && autoAdvance() && sameRun) {
+      if (index + 1 < program.entries.length) {
+        const hash = '#/' + programRoute(program, index + 1);
+        pendingBacking = { hash, owner: job.owner };
+        location.hash = hash;
+      } else location.hash = '/sets/' + program.id;
+    } else if (!job.recording)
+      message(
+        !sameRun
+          ? 'The running order changed. Open Set lists to choose the next tune.'
+          : index + 1 < program.entries.length
+            ? 'Tune complete. Cue the next tune when you are ready.'
+            : 'Tune complete. Your running order shows the tunes you played.',
+      );
+  }
   if (!job.capture) {
     releaseStream(job.stream);
     return;
   }
-  const meaningful = seconds > 0.15 && (job.input === 'mic' || job.notes > 0);
   const captured = job.capture.stop();
   if (!meaningful) {
     captured.catch(() => {});
@@ -366,6 +433,7 @@ async function finish() {
   }
 }
 export function leaveBand() {
+  if (pendingBacking?.hash !== location.hash) pendingBacking = undefined;
   stopPhrase();
   void finish();
   releaseReview();
@@ -442,10 +510,22 @@ export function attachBand() {
   void refreshLibrary();
   if (!canRecord())
     message('This browser supports playing the backing. Recording needs a browser with MediaRecorder.');
+  const next = pendingBacking;
+  pendingBacking = undefined;
+  if (rehearsal && next?.hash === location.hash && next.owner === accountKey()) void begin(false);
 }
 export function changeBand(el) {
   if (!panel() || !el.id.startsWith('band-')) return false;
   if (active && el.id !== 'band-octave') return true;
+  if (el.id === 'band-guide') {
+    if (Object.hasOwn(guideModes, el.value)) {
+      settings.guide = el.value;
+      try {
+        localStorage.setItem(prefsKey('guide'), JSON.stringify(el.value));
+      } catch {}
+    }
+    return true;
+  }
   if (el.id === 'band-chart') {
     if (getChart(el.value)) location.hash = '/bandstand/' + el.value;
     return true;
@@ -458,7 +538,7 @@ export function changeBand(el) {
     el.value = settings.bpm;
   }
   if (el.id === 'band-section') settings.section = chart.sections[+el.value] ? +el.value : -1;
-  if (el.id === 'band-repeats') settings.repeats = [1, 2, 3].includes(+el.value) ? +el.value : 1;
+  if (el.id === 'band-repeats') settings.repeats = validChoruses(+el.value) ? +el.value : 1;
   if (el.id === 'band-input' || el.id === 'band-octave') {
     if (el.id === 'band-input') {
       settings.input = el.value === 'mic' && canUseMic() ? 'mic' : 'keys';
