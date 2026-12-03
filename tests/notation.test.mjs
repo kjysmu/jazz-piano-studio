@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { lessons } from '../studio/content/curriculum.js';
+import { pianoAttacks } from '../studio/audio.js';
 import { questions } from '../studio/content/quizzes.js';
 import { questionScore } from '../studio/content/score-references.js';
 import { hit, midiForPitch, pitchForMidi } from '../studio/content/score-study.js';
@@ -26,12 +27,24 @@ function verifyEngraving(score, id, width = 420, labels = false) {
     .sort(sortNotes);
   let clock = 0,
     shown = 0;
+  const attacks = pianoAttacks(score.events);
+  if (!score.events.some((e) => e.holdLeft || e.holdRight)) {
+    assert.deepEqual(
+      attacks.map((group) => group.map((n) => [n.midi, n.beats])),
+      score.events.map((e) => e.notes.map((midi) => [midi, e.beats])),
+      id + ' unchanged attacks',
+    );
+  }
   const expected = score.events
-    .flatMap((event) => {
+    .flatMap((event, index) => {
       clock += event.beats;
       const last = shown;
       shown = expressive ? Math.max(last + 1 / 16, Math.round(clock * 4) / 4) : clock;
-      return event.notes.map((n) => [ticks(last), n, ticks(shown - last)]);
+      return attacks[index].map((n) => [
+        ticks(last),
+        n.midi,
+        ticks(expressive ? shown - last : n.beats),
+      ]);
     })
     .sort(sortNotes);
   assert.deepEqual(printed, expected, id + ' notes and durations');
@@ -52,6 +65,60 @@ test('every lesson engraves the original pitches, attacks, durations and rests o
       );
     }
   }
+});
+
+function melody(score) {
+  const line = [];
+  for (const e of score.events) {
+    if (e.holdRight && line.length) line.at(-1)[1] += e.beats;
+    else line.push([e.notes.length > e.lowerCount ? e.notes.at(-1) : null, e.beats]);
+  }
+  return line;
+}
+test('arrangements keep the lead melody, fit two hands and sustain each staff independently', () => {
+  const studies = lessons.filter((l) => l.versions);
+  assert.equal(studies.length, 10);
+  for (const l of studies) {
+    assert.equal(l.versions.length, 4);
+    assert.equal(
+      l.example.events.reduce((total, e) => total + e.beats, 0),
+      32,
+    );
+    for (const v of l.versions) {
+      const id = l.id + ' ' + v.title;
+      assert.deepEqual(melody(v.score), melody(l.example), id);
+      verifyEngraving(v.score, id, 295, true);
+      verifyEngraving(v.score, id, 985, true);
+      let previous;
+      for (const e of v.score.events) {
+        const left = e.notes.slice(0, e.lowerCount),
+          right = e.notes.slice(e.lowerCount);
+        for (const hand of [left, right]) {
+          assert.deepEqual(
+            hand,
+            [...new Set(hand)].sort((a, b) => a - b),
+            id,
+          );
+          if (hand.length) assert.ok(hand.at(-1) - hand[0] <= 12, id);
+        }
+        if (left.length && right.length) assert.ok(left.at(-1) < right[0], id);
+        if (e.holdLeft) assert.deepEqual(left, previous.left, id);
+        if (e.holdRight) assert.deepEqual(right, previous.right, id);
+        previous = { left, right };
+      }
+    }
+  }
+  const walk = studies.find((l) => l.id === 'arrange-avalon').versions[3].score;
+  const bars = passage(walk, 4, 0, 2).events;
+  assert.deepEqual(
+    pianoAttacks(bars, 'right')[0].map((n) => [n.midi, n.beats]),
+    [
+      [59, 6],
+      [67, 6],
+    ],
+  );
+  assert.equal(pianoAttacks(bars, 'left').flat().length, 8);
+  assert.equal(pianoAttacks(passage(walk, 5).events, 'right')[0][0].beats, 2);
 });
 
 test('all transposed piano cues and model answers engrave exactly as played', () => {
@@ -85,6 +152,44 @@ test('every quiz and every notated answer has a playable score with correspondin
       assert.equal(q.choiceScores.length, q.choices.length, q.id);
       for (const [i, option] of q.choiceScores.entries())
         verifyEngraving(option, q.id + ' choice ' + i, 250);
+    }
+  }
+});
+
+test('arranging quizzes use distinct sounding options, audible excerpts and one matching listening answer', () => {
+  function sound(score) {
+    let beat = 0;
+    const attacks = pianoAttacks(score.events);
+    return JSON.stringify(
+      score.events.flatMap((event, i) => {
+        const onset = beat;
+        beat += event.beats;
+        return attacks[i].map((note) => [onset, note.midi, note.beats]);
+      }),
+    );
+  }
+  for (const lesson of lessons.filter((l) => l.versions)) {
+    const bass = new Set();
+    const pool = questions.filter((q) => q.lesson === lesson.id);
+    assert.equal(pool.length, 24, lesson.id);
+    for (const q of pool) {
+      const heard = sound(q.score);
+      assert.notEqual(heard, '[]', q.id);
+      if (q.alternateScore) assert.notEqual(heard, sound(q.alternateScore), q.id);
+      if (q.choiceScores) {
+        const sounds = q.choiceScores.map(sound);
+        assert.equal(new Set(sounds).size, 4, q.id);
+        if (q.audio) assert.equal(sounds[q.answer], heard, q.id);
+        if (q.family === 'arrange-follow-melody') {
+          const lines = q.choiceScores.map((s) => JSON.stringify(melody(s)));
+          assert.equal(new Set(lines).size, 4, q.id);
+          assert.equal(lines[q.answer], JSON.stringify(melody(q.score)), q.id);
+        }
+      }
+      if (q.family === 'arrange-hear-bass') {
+        assert.ok(!bass.has(heard), q.id);
+        bass.add(heard);
+      }
     }
   }
 });

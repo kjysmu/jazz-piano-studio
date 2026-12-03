@@ -125,7 +125,32 @@ export function stopSequence() {
   finishCallback = null;
   done?.();
 }
-export async function playSequence(example, { loop = false, onEvent, onEnd } = {}) {
+// Join held notes inside the selected passage. Its first event always sounds,
+// including a note carried over from the previous bar in the full score.
+export function pianoAttacks(events, hand = 'both') {
+  const attacks = events.map(() => []);
+  for (const left of [true, false]) {
+    if ((left && hand === 'right') || (!left && hand === 'left')) continue;
+    let sounding = [];
+    for (const [index, event] of events.entries()) {
+      if (index && (left ? event.holdLeft : event.holdRight)) {
+        for (const note of sounding) note.beats += event.beats;
+        continue;
+      }
+      const split = event.lowerCount ?? 0;
+      const notes = left ? event.notes.slice(0, split) : event.notes.slice(split);
+      const gain = 0.91 / Math.max(1, Math.sqrt(event.notes.length) * 0.68);
+      sounding = notes.map((midi, i) => ({
+        midi,
+        beats: event.beats,
+        gain: event.chordMelody && (left || i < notes.length - 1) ? gain * 0.66 : gain,
+      }));
+      attacks[index].push(...sounding);
+    }
+  }
+  return attacks;
+}
+export async function playSequence(example, { loop = false, onEvent, onEnd, hand = 'both' } = {}) {
   stopSequence();
   const token = sequenceId;
   finishCallback = onEnd;
@@ -137,6 +162,7 @@ export async function playSequence(example, { loop = false, onEvent, onEnd } = {
   ]);
   if (token !== sequenceId) return;
   const beat = 60 / example.bpm;
+  const attacks = pianoAttacks(example.events, hand);
   let next = ac.currentTime + 0.06,
     index = 0;
   function schedule() {
@@ -146,14 +172,10 @@ export async function playSequence(example, { loop = false, onEvent, onEnd } = {
       const event = example.events[i],
         time = next;
       const span = event.beats * beat;
-      for (const note of event.notes) {
-        const release = pianoVoice(
-          note,
-          time,
-          Math.max(0.045, span * 0.93),
-          0.91 / Math.max(1, Math.sqrt(event.notes.length) * 0.68),
-        );
-        sounding.push({ release, until: time + span + 0.25 });
+      for (const note of attacks[i]) {
+        const duration = note.beats * beat;
+        const release = pianoVoice(note.midi, time, Math.max(0.045, duration * 0.93), note.gain);
+        sounding.push({ release, until: time + duration + 0.25 });
       }
       if (onEvent) later(() => onEvent(i, event), time);
       next += span;

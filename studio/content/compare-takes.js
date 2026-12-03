@@ -1,10 +1,15 @@
 import { lessons } from './curriculum.js';
+import { excerpt } from './arrangement-questions.js';
 import { hit } from './score-study.js';
 import { makeStudyQuestion } from './study-question.js';
 import { passage, scoreStaff } from '../score-model.js';
 
-function comparisonQuestion(lesson, check) {
-  const { firstBar, lastBar = firstBar } = check;
+function takes(lesson, check, firstBar, lastBar) {
+  if (lesson.versions) {
+    return [check.from, check.to].map((index) =>
+      excerpt(lesson.versions[index].score, firstBar, lastBar),
+    );
+  }
   const { key, meter, bpm } = lesson.example;
   const original = {
     key,
@@ -25,8 +30,13 @@ function comparisonQuestion(lesson, check) {
       return [change.hands === undefined ? { ...event, beats } : hit('', beats, change.hands)];
     }),
   };
+  return [original, alternate];
+}
+function comparisonQuestion(lesson, check) {
+  const { firstBar, lastBar = firstBar } = check;
+  const [original, alternate] = takes(lesson, check, firstBar, lastBar);
   const range = firstBar === lastBar ? 'Bar ' + firstBar : 'Bars ' + firstBar + '–' + lastBar;
-  const caption = range + ' · ' + lesson.example.title;
+  const caption = range + ' · ' + (lesson.versions ? lesson.title : lesson.example.title);
   const q = makeStudyQuestion({
     lesson: lesson.id,
     family: 'score-compare-takes',

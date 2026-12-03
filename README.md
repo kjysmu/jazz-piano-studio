@@ -2,13 +2,15 @@
 
 [Open the studio on GitHub Pages](https://kjysmu.github.io/jazz-piano-studio/)
 
-Offbeat is an English-language jazz piano practice app with 218 lessons across six paths. Each lesson has a playable score, piano drills, a mastery check, and specific readings. The 72 workshops include 401 measures of original music. Another 36 session studies add 209 measures, 108 piano drills, and two complete heads written for the bandstand. The set repertoire adds another 12 original heads and two arrangements of early standards. Search by topic, style, or technique in the [lesson catalog](https://kjysmu.github.io/jazz-piano-studio/#/catalog).
+Offbeat is an English-language jazz piano practice app with 228 lessons across six paths. Each lesson has a playable score, piano drills, a mastery check, and specific readings. The 72 workshops include 401 measures of original music. Another 36 session studies add 209 measures, 108 piano drills, and two complete heads written for the bandstand. The set repertoire adds another 12 original heads and two arrangements of early standards. Search by topic, style, or technique in the [lesson catalog](https://kjysmu.github.io/jazz-piano-studio/#/catalog).
 
-The quiz room has 6,750 explained questions. Its 5,310 score-based questions include 4,255 reading prompts and 1,055 listening prompts. Across the whole bank there are 1,408 listening exercises and 1,031 questions with engraved scores for all four answer choices.
+[Arranging standards](https://kjysmu.github.io/jazz-piano-studio/#/arranging) covers ten eight-bar excerpts. Compare each lead sheet with three original piano settings, isolate either hand and inspect the notes in a voicing. For example, open [Tea for Two](https://kjysmu.github.io/jazz-piano-studio/#/lesson/arrange-tea-for-two), select Drop 2 and compare bar 1 with Four-way close. Follow the second-highest note as it moves down an octave. Each study links to the published tune and includes three drills and 24 questions.
+
+The quiz room has 6,990 explained questions. Its 5,550 score-based questions include 4,355 reading prompts and 1,195 listening prompts. Across the whole bank there are 1,548 listening exercises and 1,231 questions with engraved scores for all four answer choices.
 
 The [advanced piano studies](https://kjysmu.github.io/jazz-piano-studio/#/catalog/advanced) add 164 measures of original music and 54 drills across 18 lessons. Play a four-bar Coltrane substitution, a twelve-bar bebop blues or a sixteen-bar ground-bass solo. Each lesson has 28 questions on its own score. The [advanced quiz](https://kjysmu.github.io/jazz-piano-studio/#/quiz/advanced) mixes interpretation, reading and ear training.
 
-[Compare piano takes](https://kjysmu.github.io/jazz-piano-studio/#/quiz/takes) has 56 listening questions. Play A and B at the same speed, identify what changed, then see both scores and the explanation. Each advanced lesson has two comparisons, and each Bandstand tune has one.
+[Compare piano takes](https://kjysmu.github.io/jazz-piano-studio/#/quiz/takes) has 76 listening questions. Play A and B at the same speed, identify what changed, then see both scores and the explanation. Each advanced lesson and each arranging study has two comparisons, and each Bandstand tune has one.
 
 Start with the [grand-staff lesson](https://kjysmu.github.io/jazz-piano-studio/#/lesson/grand-staff-landmarks) to learn the clefs and middle C, or take the [12-question check-in](https://kjysmu.github.io/jazz-piano-studio/#/quiz/check-in) for a recommendation. Play a score at full speed, 75%, or 50%, or repeat an individual measure. Click a note to play from it. When using a keyboard, focus a note, move with the arrow keys, and press Enter to play. Twenty complete Bandstand charts also let you select and loop whole phrases or form sections. Seven performance milestones include accompanying another musician and preparing a three-tune set.
 
@@ -50,7 +52,7 @@ Guest activity stays in the current browser. The sign-up and sign-in buttons use
 
 ## Learning materials
 
-The reference library connects 11 supplied books and 57 online resources to the lessons that use them. Four guided listening projects pair recordings or piano demonstrations with original scores. Each lesson identifies relevant chapters or sections. The source PDFs stay in the local book folder, which Git ignores.
+The reference library connects 11 supplied books and 65 online resources to the lessons that use them. Four guided listening projects pair recordings or piano demonstrations with original scores. Each lesson identifies relevant chapters or sections. The source PDFs stay in the local book folder, which Git ignores.
 
 Piano samples are from Alexander Holm’s [Salamander Grand Piano](https://github.com/Tonejs/audio/tree/master/salamander), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Offbeat changes playback pitch and note envelopes. The WebM recorder uses [fix-webm-duration 1.0.6](https://github.com/yusitnikov/fix-webm-duration) to store a seekable duration in each take. Its MIT license is included with the library. Font licenses are included with the bundled fonts.
 

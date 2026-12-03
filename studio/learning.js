@@ -1,4 +1,5 @@
 import { scoreCard } from './score-view.js';
+import { arrangementPanel } from './arranging.js';
 import { pianoSkills } from './content/piano-exercises.js';
 import { pianoActivity, pianoProgress, pianoRoute } from './piano-room.js';
 import { assignedListening } from './assigned-listening.js';
@@ -67,6 +68,7 @@ export function overview() {
     <section class="trio-feature" aria-labelledby="trio-title"><img src="./assets/session-piano.webp" alt="A pianist rehearses with an upright bassist and a drummer playing brushes." width="1600" height="800" fetchpriority="high">
     <div class="trio-copy"><span class="trio-label">${icon('bandstand', 16)} Bass &amp; drums play-along</span><h2 id="trio-title">The <em>bandstand</em></h2><p>Play a tune with bass and drums, or rehearse a full set from the first count-in to the last chorus.</p>
     <div class="trio-actions">${link('bandstand', 'Open the bandstand', 'button light', 'play')}${link('sets/club', 'Rehearse a full set', 'trio-link')}</div></div></section>
+    ${arrangingLink()}
     <section class="desk-section"><div class="section-head"><h2>On your music stand</h2>${link('catalog/saved', saved.size ? 'Saved lessons (' + saved.size + ')' : 'Saved lessons', 'text-link', 'bookmark')}</div>
     <div class="desk-split"><article class="desk-lesson panel"><a class="desk-print" href="#/path/${featured.id}" aria-label="${esc(featured.title)} learning path"><img src="./assets/path-${featured.id}.webp" width="720" height="352" alt=""></a>
     <div><span class="eyebrow accent">${recent ? 'Continue studying' : 'First score'} · ${esc(featured.title)}</span><h3><a href="#/lesson/${next.id}">${esc(next.title)}</a></h3><p>${esc(next.summary)}</p>${link('lesson/' + next.id, recent ? 'Open lesson' : 'Start learning', 'text-link', 'book')}<small>${next.minutes} min</small></div></article>${snapshot(stats)}</div></section>
@@ -130,9 +132,13 @@ function performanceSyllabus(done) {
       })
       .join('')}</div></section>`;
 }
+function arrangingLink() {
+  return `<a class="notation-entry" href="#/arranging"><span class="notation-emblem">${icon('note', 24)}</span><span><strong>Arranging standards</strong><small>Turn eight bars of a lead sheet into three piano arrangements. Compare the scores and explore each voicing.</small></span><span class="notation-start">Choose a tune</span></a>`;
+}
 export function pathsPage() {
   const { done } = getStats();
   return `${pageHead('Learning paths', `${lessons.length} lessons with playable scores across six paths. Follow a path or choose a skill.`, `<div class="actions path-tools">${link('catalog', 'Find a lesson', 'button secondary', 'search')}${link('lesson/grand-staff-landmarks', 'Start reading music', 'text-link', 'book')}</div>`)}<div class="path-grid full-grid">${tracks.map((t) => pathCard(t, done)).join('')}</div>
+    ${arrangingLink()}
     <a class="notation-entry" href="#/catalog/advanced"><span class="notation-emblem">${icon('book', 23)}</span><span><strong>Advanced piano studies</strong><small>${lessons.filter((l) => l.collection === 'advanced').length} two-hand études in reharmonization, improvisation, and rhythmic independence.</small></span><span class="notation-start">Browse studies</span></a>
     <a class="notation-entry" href="#/catalog/workshops"><span class="notation-emblem">${icon('piano', 23)}</span><span><strong>At the piano workshops</strong><small>${lessons.filter((l) => l.workshop).length} original scores with bar-by-bar practice and performance checks.</small></span><span class="notation-start">Browse workshops</span></a>
     <a class="notation-entry" href="#/catalog/sessions"><span class="notation-emblem">${icon('bandstand', 23)}</span><span><strong>Session studies</strong><small>${lessons.filter((l) => l.session).length} studies in chart reading, accompaniment, and soloing, including two full bandstand charts.</small></span><span class="notation-start">Browse studies</span></a>${performanceSyllabus(done)}`;
@@ -169,12 +175,15 @@ export function lessonPage(id) {
     { done } = getStats();
   const scoreQuiz = setMode({ track: l.track, lesson: l.id, format: 'notation' }, 5);
   const takeQuiz =
-    l.comparisons?.length && setMode({ track: l.track, lesson: l.id, format: 'takes' }, 5);
+    l.comparisons?.length &&
+    setMode({ track: l.track, lesson: l.id, format: 'takes' }, Math.min(5, l.comparisons.length));
   const refs = (l.sources || []).map((id) => byId.get(id)).filter(Boolean);
   const pianoSkill = pianoSkills.find((skill) => skill.lesson === l.id);
   const saved = savedLessons().has(id),
-    band = getChart(id);
-  return `<div class="lesson-layout"><article class="lesson-article"><a class="eyebrow accent kicker-link" href="#/path/${track.id}">${esc(track.title)} · Lesson ${index + 1} of ${all.length}</a><h1>${esc(l.title)}</h1><p class="lede">${esc(l.summary)}</p><div class="lesson-toolbar"><div class="meta-line">${icon('time', 16)} ${l.minutes} min <span>·</span> ${icon('piano', 16)} At the piano</div><button class="button secondary lesson-save" data-action="save-lesson" data-lesson="${l.id}" aria-pressed="${saved}">${icon('bookmark', 16)} ${saved ? 'Lesson saved' : 'Save lesson'}</button></div>
+    band = getChart(id),
+    relatedArrangement = lessons.find((item) => item.bandLesson === id),
+    syllabus = l.versions ? all.filter((item) => item.versions) : all;
+  return `<div class="lesson-layout"><article class="lesson-article">${l.versions ? link('arranging', 'Arranging standards', 'eyebrow accent kicker-link', 'previous') : `<a class="eyebrow accent kicker-link" href="#/path/${track.id}">${esc(track.title)} · Lesson ${index + 1} of ${all.length}</a>`}<h1>${esc(l.title)}</h1>${l.versions ? `<p class="arrange-credit">${esc(l.credit)} · Eight-bar study · Offbeat piano arrangements</p>` : ''}<p class="lede">${esc(l.summary)}</p><div class="lesson-toolbar"><div class="meta-line">${icon('time', 16)} ${l.minutes} min <span>·</span> ${icon('piano', 16)} At the piano</div><button class="button secondary lesson-save" data-action="save-lesson" data-lesson="${l.id}" aria-pressed="${saved}">${icon('bookmark', 16)} ${saved ? 'Lesson saved' : 'Save lesson'}</button></div>
     <nav class="lesson-waypoints" aria-label="In this lesson">${[
       ['lesson-music', 'Score'],
       ['lesson-drills', 'Piano drills'],
@@ -187,14 +196,14 @@ export function lessonPage(id) {
       )
       .join(
         '',
-      )}${band ? link('bandstand/' + id, 'Play with the band', 'lesson-band', 'bandstand') : ''}</nav><div class="lesson-reading" id="lesson-music" tabindex="-1">
-    ${scoreCard('lesson-' + l.id, l.example, { kind: 'lesson', title: l.example.title, description: l.example.description })}
-    <div class="lesson-score-links"><a class="text-link" data-open-quiz="${esc(scoreQuiz)}" href="#/quiz/${esc(scoreQuiz)}">Practice reading this score</a>${takeQuiz ? `<a class="text-link" href="#/quiz/${esc(takeQuiz)}" data-open-quiz="${esc(takeQuiz)}">Compare piano takes</a>` : ''}${pianoSkill ? link(pianoRoute(pianoSkill), 'Play a related keyboard exercise', 'text-link') : ''}${l.id === 'grand-staff-landmarks' ? '' : link('lesson/grand-staff-landmarks', 'How to read the grand staff', 'text-link')}</div>
-    <div class="prose">${l.explanation.map((s) => `<p>${esc(s)}</p>`).join('')}</div></div>
+      )}${band ? link('bandstand/' + id, 'Play with the band', 'lesson-band', 'bandstand') : ''}${l.bandLesson ? link('bandstand/' + l.bandLesson, 'Full Bandstand chart', 'lesson-band', 'bandstand') : ''}${relatedArrangement ? link('lesson/' + relatedArrangement.id, 'Arrange this tune', 'lesson-band', 'note') : ''}</nav><div class="lesson-reading" id="lesson-music" tabindex="-1">
+    ${l.versions ? arrangementPanel(l) : scoreCard('lesson-' + l.id, l.example, { kind: 'lesson', title: l.example.title, description: l.example.description })}
+    <div class="lesson-score-links"><a class="text-link" data-open-quiz="${esc(scoreQuiz)}" href="#/quiz/${esc(scoreQuiz)}">Practice reading this ${l.versions ? 'tune' : 'score'}</a>${takeQuiz ? `<a class="text-link" href="#/quiz/${esc(takeQuiz)}" data-open-quiz="${esc(takeQuiz)}">Compare piano takes</a>` : ''}${pianoSkill ? link(pianoRoute(pianoSkill), 'Play a related keyboard exercise', 'text-link') : ''}${l.id === 'grand-staff-landmarks' ? '' : link('lesson/grand-staff-landmarks', 'How to read the grand staff', 'text-link')}</div>
+    ${l.versions ? '<h2 class="arrange-apply">Arrange your own chorus</h2>' : ''}<div class="prose">${l.explanation.map((s) => `<p>${esc(s)}</p>`).join('')}</div></div>
     <section id="lesson-drills" tabindex="-1"><h2>At the keys</h2><ol class="drill">${l.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></section>
     <section class="mastery" id="lesson-check" tabindex="-1"><span class="eyebrow accent">Mastery check</span><p>${esc(l.check)}</p><div class="actions"><button type="button" class="button ${done.has(id) ? 'secondary' : 'primary'}" data-action="complete-lesson" data-lesson="${l.id}" ${done.has(id) ? 'disabled' : ''}>${icon('check', 17)} ${done.has(id) ? 'Lesson completed' : 'Mark lesson complete'}</button><a class="button secondary" href="#/quiz/lesson-${l.id}" data-open-quiz="lesson-${l.id}">${icon('quiz', 16)} Practice this lesson</a>${done.has(id) ? link(next ? 'lesson/' + next.id : 'quiz/' + track.id, next ? 'Next lesson' : 'Take the path quiz', 'button secondary') : ''}</div></section>
     <section class="readings" id="lesson-sources" tabindex="-1"><h2>Further reading</h2>${refs.map((s) => `<div>${readingLink(s)}<small>${esc(s.author)} · ${esc(l.readings?.[s.id] || l.reading?.[s.id] || s.detail)}</small></div>`).join('')}</section></article>
-    <aside class="panel syllabus"><span class="eyebrow accent">In this path</span><h2>${esc(track.title)}</h2>${meter(all.filter((v) => done.has(v.id)).length, all.length)}<ol>${all.map((v, i) => `<li><a href="#/lesson/${v.id}" ${v.id === id ? 'aria-current="page"' : ''}><span>${done.has(v.id) ? icon('check', 14) : i + 1}</span>${esc(v.title)}</a></li>`).join('')}</ol>${link('quiz/' + track.id, 'Practice with a quiz', 'text-link')}</aside></div>`;
+    <aside class="panel syllabus"><span class="eyebrow accent">${l.versions ? 'In this workshop' : 'In this path'}</span><h2>${l.versions ? 'Arranging standards' : esc(track.title)}</h2>${meter(syllabus.filter((v) => done.has(v.id)).length, syllabus.length)}<ol>${syllabus.map((v, i) => `<li><a href="#/lesson/${v.id}" ${v.id === id ? 'aria-current="page"' : ''}><span>${done.has(v.id) ? icon('check', 14) : i + 1}</span>${esc(v.title)}</a></li>`).join('')}</ol>${l.versions ? link('arranging', 'All arranging studies', 'text-link') : link('quiz/' + track.id, 'Practice with a quiz', 'text-link')}</aside></div>`;
 }
 export function libraryPage() {
   return `${pageHead('Reference library', 'Find the books and public resources behind the lessons. Each lesson points to specific chapters or sections.')}${assignedListening()}<div class="filter-bar"><label class="search-field">${icon('search', 17)}<input id="library-search" type="search" aria-label="Search the reference library" placeholder="Search titles, authors, or topics"></label><select id="library-kind" aria-label="Filter source type"><option value="all">All sources</option><option value="book">Books</option><option value="web">Online resources</option></select></div><div id="source-list"></div><details class="credit panel"><summary>Score engraving, piano recordings, and artwork</summary><p>Offbeat engraves its original scores with <a href="https://www.abcjs.net/" target="_blank" rel="noreferrer">abcjs</a>. The screen and the sampled piano use the same musical events.</p><p>Offbeat plays a selection of Alexander Holm’s <a href="https://github.com/Tonejs/audio/tree/master/salamander" target="_blank" rel="noreferrer">Salamander Grand Piano</a> recordings under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>. Samples are pitch-shifted during playback. The studio photographs and six path prints are original AI-generated artwork.</p></details>`;

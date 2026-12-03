@@ -21,9 +21,17 @@ const index = lessons.map((l) => ({
   collection: l.collection,
   title: normalize(l.title),
   text: normalize(
-    [l.title, l.summary, l.example.title, trackNames.get(l.track), ...l.explanation, ...l.steps].join(
-      ' ',
-    ),
+    [
+      l.title,
+      l.summary,
+      l.example.title,
+      l.technique,
+      l.credit,
+      ...(l.versions || []).map((v) => v.title),
+      trackNames.get(l.track),
+      ...l.explanation,
+      ...l.steps,
+    ].join(' '),
   ),
 }));
 const pageSize = 18;

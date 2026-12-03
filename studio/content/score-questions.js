@@ -1,4 +1,5 @@
 import { lessons, tracks } from './curriculum.js';
+import { arrangementQuestions } from './arrangement-questions.js';
 import { makeStudyQuestion } from './study-question.js';
 import { passage } from '../score-model.js';
 import { midiForPitch, pitchForMidi, splitPitch } from './score-study.js';
@@ -1219,5 +1220,5 @@ const pathNumbers = new Map();
 export const scoreQuestions = lessons.flatMap((lesson) => {
   const number = (pathNumbers.get(lesson.track) || 0) + 1;
   pathNumbers.set(lesson.track, number);
-  return makeStudy(lesson, number);
+  return lesson.versions ? arrangementQuestions(lesson) : makeStudy(lesson, number);
 });

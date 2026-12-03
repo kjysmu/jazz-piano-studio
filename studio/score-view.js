@@ -43,7 +43,13 @@ function eventText(e, key) {
   const pitches = writtenPitches(e, key).map(prettyPitch).join(' + ') || 'Rest';
   const n = Math.round(e.beats * 100) / 100;
   const duration = Math.abs(e.beats - 1 / 3) < 0.001 ? '⅓' : Math.abs(e.beats - 2 / 3) < 0.001 ? '⅔' : n;
-  return pitches + ' · ' + duration + (n === 1 ? ' beat' : ' beats');
+  const held = [
+    e.holdLeft && e.lowerCount ? 'hold left' : '',
+    e.holdRight && e.notes.length > (e.lowerCount || 0) ? 'hold right' : '',
+  ].filter(Boolean);
+  return [e.chord, pitches, ...held, duration + (n === 1 ? ' beat' : ' beats')]
+    .filter(Boolean)
+    .join(' · ');
 }
 function textAlternative(score) {
   const notes = score.events.map((e) => `<li>${esc(eventText(e, score.key))}</li>`).join('');
@@ -57,7 +63,7 @@ export function progressionStaff(score) {
   return `<div class="progression-score" data-score-id="progression">${paper('progression')}</div>`;
 }
 export function scoreChoice(id, score, description) {
-  entries.set(id, { score, compact: true });
+  entries.set(id, { score, compact: true, labels: Boolean(score.showChords) });
   return `<span class="score-answer"><span class="sr">${esc(description)}</span><span class="score-paper compact" data-score-paper="${esc(id)}" aria-hidden="true"></span></span>`;
 }
 export function updateEntryScore(el, score, options = { compact: true }) {
@@ -98,6 +104,27 @@ function playButton(id, label, style = 'secondary') {
   const running = active?.id === id;
   return `<button type="button" class="button ${style}" data-score-action="play" data-label="${esc(label)}" aria-pressed="${running}">${icon(running ? 'stop' : 'play', 15)} ${running ? 'Stop' : 'Play'} ${esc(label)}</button>`;
 }
+export function shortScore(id, score, label) {
+  entries.set(id, { score, compact: true, labels: true });
+  return `<div class="short-score" data-score-id="${esc(id)}">${paper(id)}${playButton(id, label)}</div>`;
+}
+export function playStudyBars(id, first, last) {
+  const panel = box(id);
+  const picker = panel?.querySelector('[data-score-measure]');
+  if (!picker) return;
+  const value =
+    first === last
+      ? String(first - 1)
+      : 'section-' +
+        entries
+          .get(id)
+          .score.sections.findIndex((section) => section.firstBar === first && section.lastBar === last);
+  picker.value = value;
+  measures.set(id, { value, start: first - 1, count: last - first + 1 });
+  refreshArrangement(id);
+  void startScore(id);
+  panel.scrollIntoView({ block: 'start' });
+}
 function speedPicker() {
   const speeds = [0.5, 0.75, 1]
     .map((n) => `<option value="${n}" ${n === rate ? 'selected' : ''}>${n * 100}%</option>`)
@@ -108,7 +135,7 @@ export function comparisonCard(id, question, graded) {
   const takes = [question.score, question.alternateScore].map((score, i) => {
     const letter = i === 0 ? 'A' : 'B';
     const entryId = id + '-' + letter;
-    entries.set(entryId, { score });
+    entries.set(entryId, { score, labels: Boolean(score.showChords) });
     return `<div class="comparison-take" data-score-id="${esc(entryId)}">${playButton(entryId, 'take ' + letter)}
       ${graded ? paper(entryId) + textAlternative(score) : ''}</div>`;
   });
@@ -120,19 +147,27 @@ export function comparisonCard(id, question, graded) {
 export function scoreCard(
   id,
   score,
-  { title = '', description = '', kind = 'read', graded = false, earTest = false } = {},
+  {
+    title = '',
+    description = '',
+    kind = 'read',
+    graded = false,
+    earTest = false,
+    arrangement = null,
+  } = {},
 ) {
   const lesson = kind === 'lesson',
     listening = kind === 'listen',
     blind = earTest && !graded;
-  entries.set(id, { score, labels: lesson });
+  entries.set(id, { score, labels: lesson || Boolean(score.showChords), arrangement });
   const label = listening ? 'audio' : 'score';
   let sheet;
   if (blind) {
     sheet =
       '<p class="score-guide">Listen to the piano. The source score appears after you check your answer.</p>';
   } else {
-    const printed = paper(id) + textAlternative(score);
+    const printed =
+      paper(id) + textAlternative(arrangement ? displayedPassage(id, entries.get(id)).score : score);
     sheet = listening
       ? `<details data-reveal-score="${esc(id)}" class="score-reveal" ${graded || revealed.has(id) ? 'open' : ''}><summary>Staff notation</summary>${printed}</details>`
       : printed;
@@ -140,6 +175,7 @@ export function scoreCard(
   const signature = blind
     ? ''
     : `<span class="score-signature" title="Printed key and meter">${score.key ? esc(keyLabel(score.key)) + ' <span>·</span> ' : ''}${esc(score.meter || '4/4')}</span>`;
+  if (arrangement) return arrangementCard(id, arrangement, signature, sheet);
   return `<section class="score-card ${lesson ? 'lesson-score' : 'quiz-score'}" data-score-id="${esc(id)}">
     <div class="score-caption"><div><span class="eyebrow accent">${scoreLabels[kind]}</span>${title ? '<h2>' + esc(title) + '</h2>' : ''}</div>${signature}</div>
     ${description ? '<p class="score-guide">' + esc(description) + '</p>' : ''}${sheet}
@@ -150,6 +186,70 @@ export function scoreCard(
       ${lesson ? measurePicker(id, score) : ''}<span class="score-tempo">♩ = ${score.bpm}</span>
     </div></section>`;
 }
+function arrangementCard(id, { versions, index }, signature, sheet) {
+  const current = versions[index];
+  const other = index === 0 ? 1 : index - 1;
+  const options = versions
+    .map((version, i) =>
+      i === index
+        ? ''
+        : `<option value="${i}" ${i === other ? 'selected' : ''}>${esc(version.title)}</option>`,
+    )
+    .join('');
+  return `<section class="score-card lesson-score arrangement-score" data-score-id="${id}">
+    <div class="score-caption"><h2 data-playing-title aria-live="polite">${esc(current.title)}</h2>${signature}</div>
+    <p class="score-guide" data-playing-guide>${esc(current.guide)}</p>
+    <div class="score-controls">
+      ${playButton(id, 'score', 'primary')}${speedPicker()}
+      <button type="button" class="score-loop" data-score-action="loop" aria-pressed="${loops.has(id)}">${icon('repeat', 15)} Loop</button>
+      ${measurePicker(id, current.score)}
+      ${index ? '<label>Hands <select data-score-hand><option value="both">Both hands</option><option value="left">Left only</option><option value="right">Right only</option></select></label>' : ''}
+      <button type="button" class="button secondary" data-action="arrange-inspect" ${index ? '' : 'hidden'} title="Stop on the sounding voicing, or inspect the start of the selected passage">Inspect voicing</button>
+      <span class="score-tempo">♩ = ${current.score.bpm}</span>
+    </div>
+    <div class="arrange-compare"><label>Play this, then <select data-compare-version>${options}</select></label>
+      <button type="button" class="button secondary" data-score-action="compare">${icon('play', 14)} Compare versions</button><small>Both hands, one beat between versions</small></div>
+    ${sheet}</section>`;
+}
+function showVersion(id, index) {
+  const entry = entries.get(id);
+  const panel = box(id);
+  if (!entry?.arrangement || !panel || entry.showing === index) return;
+  entry.showing = index;
+  refreshArrangement(id);
+}
+function displayedPassage(id, entry) {
+  const version = entry.arrangement.versions[entry.showing ?? entry.arrangement.index];
+  const selection = measures.get(id);
+  if (!selection) return { version, score: version.score, offset: 0 };
+  const { events, indices } = passage(version.score, selection.start, 0, selection.count);
+  return {
+    version,
+    score: { ...version.score, events, startBar: selection.start + 1 },
+    indices,
+    offset: selection.start,
+  };
+}
+export function inspectionPoint(id) {
+  const entry = entries.get(id);
+  const index = entry.showing ?? entry.arrangement.index;
+  const first = displayedPassage(id, entry).indices?.[0] ?? 0;
+  return { index, eventIndex: active?.id === id ? Math.max(first, active.index ?? first) : first };
+}
+function refreshArrangement(id) {
+  const entry = entries.get(id);
+  const panel = box(id);
+  if (!entry?.arrangement || !panel) return;
+  const { version, score } = displayedPassage(id, entry);
+  panel.querySelector('[data-action="arrange-inspect"]').hidden =
+    version === entry.arrangement.versions[0];
+  panel.querySelector('[data-playing-title]').textContent = version.title;
+  panel.querySelector('[data-playing-guide]').textContent = version.guide;
+  panel.querySelector('.score-transcript').outerHTML = textAlternative(score);
+  const el = panel.querySelector('[data-score-paper]');
+  delete el.dataset.width;
+  void drawPaper(el);
+}
 function box(id) {
   return document.querySelector('[data-score-id="' + CSS.escape(id) + '"]');
 }
@@ -159,7 +259,12 @@ export function highlightScore(id, index) {
   for (const el of panel.querySelectorAll('.score-current')) el.classList.remove('score-current');
   if (index == null) return;
   const selection = measures.get(id);
-  for (const el of panel.querySelectorAll('[data-score-event="' + index + '"]')) {
+  for (const el of panel.querySelectorAll('[data-score-event="' + index + '"], [data-score-through]')) {
+    if (
+      Number(el.dataset.scoreEvent) !== index &&
+      (index < Number(el.dataset.scoreEvent) || index > Number(el.dataset.scoreThrough))
+    )
+      continue;
     const bar = Number(el.dataset.scoreBar);
     if (!selection || (bar >= selection.start && bar < selection.start + selection.count))
       el.classList.add('score-current');
@@ -169,32 +274,57 @@ function controls(id) {
   const button = box(id)?.querySelector('[data-score-action="play"]');
   if (!button) return;
   const running = active?.id === id;
+  const compare = box(id)?.querySelector('[data-score-action="compare"]');
+  if (compare) {
+    const comparing = running && active.compare;
+    compare.setAttribute('aria-pressed', String(comparing));
+    compare.innerHTML = comparing
+      ? icon('stop', 14) + ' Stop comparison'
+      : icon('play', 14) + ' Compare versions';
+  }
   button.setAttribute('aria-pressed', String(running));
   button.innerHTML =
     icon(running ? 'stop' : 'play', 15) + ' ' + (running ? 'Stop ' : 'Play ') + button.dataset.label;
 }
-async function startScore(id, start = 0) {
+async function startScore(id, start = 0, compare = false) {
   const entry = entries.get(id);
   if (!entry) return;
   stopSequence();
-  const session = { id, index: start };
+  const session = { id, index: start, compare };
   active = session;
   controls(id);
   const finished = () => {
     if (active !== session) return;
     active = null;
+    if (compare) showVersion(id, entry.arrangement.index);
     highlightScore(id, null);
     controls(id);
   };
   try {
     const selection = measures.get(id);
     const part = passage(entry.score, selection?.start, start, selection?.count);
+    let split = Infinity,
+      other,
+      second;
+    if (compare) {
+      other = Number(box(id).querySelector('[data-compare-version]').value);
+      second = passage(entry.arrangement.versions[other].score, selection?.start, 0, selection?.count);
+      split = part.events.length + 1;
+      const gap = { notes: [], beats: 1 };
+      part.events.push(
+        gap,
+        ...second.events.map((e, i) => (i ? e : { ...e, holdLeft: false, holdRight: false })),
+        gap,
+      );
+    }
     await playSequence(
       { ...entry.score, bpm: entry.score.bpm * rate, events: part.events },
       {
         loop: loops.has(id),
+        hand: compare ? 'both' : box(id)?.querySelector('[data-score-hand]')?.value || 'both',
         onEvent: (i) => {
-          session.index = part.indices[i];
+          if (compare) showVersion(id, i >= split ? other : entry.arrangement.index);
+          session.index = i >= split ? second.indices[i - split] : part.indices[i];
           highlightScore(id, session.index);
         },
         onEnd: finished,
@@ -212,6 +342,11 @@ export function scoreClick(target) {
   const id = panel.dataset.scoreId;
   if (entries.get(id)?.external) return false;
   const control = target.closest('[data-score-action]');
+  if (control?.dataset.scoreAction === 'compare') {
+    if (active?.id === id && active.compare) stopSequence();
+    else void startScore(id, 0, true);
+    return true;
+  }
   if (control?.dataset.scoreAction === 'play') {
     if (active?.id === id) stopSequence();
     else void startScore(id);
@@ -221,20 +356,35 @@ export function scoreClick(target) {
     if (loops.has(id)) loops.delete(id);
     else loops.add(id);
     control.setAttribute('aria-pressed', String(loops.has(id)));
-    if (active?.id === id) void startScore(id);
+    if (active?.id === id) void startScore(id, 0, active.compare);
     return true;
   }
   const note = target.closest('[data-score-event]');
   if (note) {
-    measures.delete(id);
-    const select = panel.querySelector('[data-score-measure]');
-    if (select) select.value = '';
+    if (
+      active?.id === id &&
+      active.compare &&
+      entries.get(id).showing !== entries.get(id).arrangement.index
+    ) {
+      const index = entries.get(id).showing;
+      document.querySelector(`[data-action="arrange-version"][data-version="${index}"]`)?.click();
+    }
+    if (!entries.get(id)?.arrangement) {
+      measures.delete(id);
+      const select = panel.querySelector('[data-score-measure]');
+      if (select) select.value = '';
+    }
     void startScore(id, Number(note.dataset.scoreEvent));
     return true;
   }
   return false;
 }
 export function scoreRate(target) {
+  if (target.matches('[data-score-hand], [data-compare-version]')) {
+    const id = target.closest('[data-score-id]').dataset.scoreId;
+    if (active?.id === id) void startScore(id, 0, active.compare);
+    return true;
+  }
   if (target.matches('[data-score-measure]')) {
     const id = target.closest('[data-score-id]').dataset.scoreId;
     const value = target.value;
@@ -248,7 +398,8 @@ export function scoreRate(target) {
         count: section.lastBar - section.firstBar + 1,
       });
     } else measures.set(id, { value, start: Number(value), count: 1 });
-    if (active?.id === id) void startScore(id);
+    refreshArrangement(id);
+    if (active?.id === id) void startScore(id, 0, active.compare);
     return true;
   }
   if (!target.matches('[data-score-rate]')) return false;
@@ -256,7 +407,7 @@ export function scoreRate(target) {
   document.querySelectorAll('[data-score-rate]').forEach((el) => {
     el.value = String(rate);
   });
-  if (active) void startScore(active.id);
+  if (active) void startScore(active.id, 0, active.compare);
   return true;
 }
 
@@ -270,7 +421,8 @@ async function drawPaper(el) {
   try {
     const abcjs = await engraver();
     if (!el.isConnected || entries.get(id) !== entry || el.dataset.width !== String(width)) return;
-    const { score, compact, labels } = entry;
+    const { compact, labels } = entry;
+    const { score, indices, offset = 0 } = entry.arrangement ? displayedPassage(id, entry) : entry;
     const { abc, ranges, expressive, staff, measures } = notate(score, { width, labels });
     const [tune] = abcjs.renderAbc(el, abc, {
       add_classes: true,
@@ -306,8 +458,10 @@ async function drawPaper(el) {
       if (item?.el_type !== 'note') continue;
       const range = ranges.find((r) => r.start < item.endChar && r.end > item.startChar);
       if (!range) continue;
-      svgEl.dataset.scoreEvent = range.event;
-      svgEl.dataset.scoreBar = range.bar;
+      svgEl.dataset.scoreEvent = indices?.[range.event] ?? range.event;
+      svgEl.dataset.scoreBar = range.bar + offset;
+      if (range.through > range.event)
+        svgEl.dataset.scoreThrough = indices?.[range.through] ?? range.through;
       if (entry.external) continue;
       // Noteheads and stems are thin. An invisible surface also catches a tap between the notes of a chord.
       const bounds = svgEl.getBBox(),

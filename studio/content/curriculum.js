@@ -1,4 +1,5 @@
 import { hit, example } from './score-study.js';
+import { arrangements, arrangementSources } from './arrangements.js';
 import { advancedPerformanceStudies } from './advanced-performance-studies.js';
 import { advancedHarmonyStudies } from './advanced-harmony-studies.js';
 import { workshopTheory, workshopTheorySources } from './workshop-foundations-harmony.js';
@@ -50,7 +51,7 @@ export const sources = [
   { id: "miles-modal", type: "web", title: "Kind of Blue", author: "Miles Davis Official Site", detail: "Listen to So What and follow the shift in tonal center during the chorus.", url: "https://www.milesdavis.com/albums/kind-of-blue/" },
   { id: "jazz-elements", type: "web", title: "The Elements of Jazz", author: "Jazz in America · Herbie Hancock Institute of Jazz", detail: "The student handout defines a chorus, head, vamp and common song forms and discusses musical conversation.", url: "https://www.jazzinamerica.org/pdf/11/handout2.pdf" },
   ...workshopTheorySources, ...workshopPerformanceSources, ...workshopLanguageSources, ...sessionTechniqueSources, ...sessionBandstandSources,
-  avalonSource, billBaileySource, ...masterHarmonySources, ...masterTimeSources, ...masterLanguageSources
+  avalonSource, billBaileySource, ...masterHarmonySources, ...masterTimeSources, ...masterLanguageSources, ...arrangementSources
 ];
 
 const curriculum = [
@@ -687,6 +688,7 @@ const collections = [
   { id: 'sessions', title: 'Session studies', items: [...sessionTechnique, ...sessionBandstand], flags: { session: true } },
   { id: 'bandstand', title: 'Set repertoire', items: [...setSwing, ...setLyrical, ...setGrooves, avalonLesson, billBaileyLesson], flags: { setTune: true } },
   { id: 'advanced', title: 'Advanced piano studies', items: [...masterHarmony, ...masterTime, ...masterLanguage] },
+  { id: 'arranging', title: 'Arranging standards', items: arrangements },
 ];
 export const collectionTitles = Object.fromEntries(collections.map(({ id, title }) => [id, title]));
 export const lessons = tracks.flatMap(track =>

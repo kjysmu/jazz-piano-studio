@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
+import { passage } from '../studio/score-model.js';
 import { lessons, tracks, sources } from '../studio/content/curriculum.js';
 import { firstEditionQuestions, questions } from '../studio/content/quizzes.js';
 import { levelNames, questionLevel, lessonLevel } from '../studio/content/quiz-levels.js';
@@ -115,6 +116,21 @@ test('two-take prompts change the specified passage and stay attached to their l
       assert.equal(q.choices[q.answer], c.choices[0]);
       assert.equal(q.score.startBar, c.firstBar);
       assert.ok(c.lastBar >= c.firstBar && c.firstBar >= 1, q.id);
+      if (l.versions) {
+        assert.ok(l.versions[c.from] && l.versions[c.to] && c.from !== c.to);
+        for (const [version, score] of [
+          [c.from, q.score],
+          [c.to, q.alternateScore],
+        ]) {
+          const source = l.versions[version].score;
+          assert.deepEqual(
+            score.events,
+            passage(source, c.firstBar - 1, 0, c.lastBar - c.firstBar + 1).events,
+            q.id,
+          );
+        }
+        continue;
+      }
       assert.ok(c.changes.length && new Set(c.changes.map((v) => v.at)).size === c.changes.length);
       for (const change of c.changes) {
         assert.ok(Number.isInteger(change.at) && q.score.events[change.at], q.id);

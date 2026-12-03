@@ -1,5 +1,6 @@
 import { beginScoreLayout, attachScores, leaveScores, scoreClick, scoreRate } from './score-view.js';
 import { tracks } from './content/curriculum.js';
+import { arrangingPage, arrangementAction, changeMoment } from './arranging.js';
 import { icon, esc, brand, openDialog, toast } from './ui.js';
 import {
   account,
@@ -64,6 +65,7 @@ const main = document.getElementById('main'),
 const nav = [
   ['overview', 'overview', 'Overview'],
   ['paths', 'paths', 'Learning paths'],
+  ['arranging', 'note', 'Arranging standards'],
   ['quizzes', 'quiz', 'Quiz room'],
   ['practice', 'piano', 'Practice room'],
   ['bandstand', 'bandstand', 'The bandstand'],
@@ -72,6 +74,7 @@ const nav = [
 const names = {
   overview: 'Overview',
   paths: 'Learning paths',
+  arranging: 'Arranging standards',
   path: 'Learning paths',
   lesson: 'Learning paths',
   quizzes: 'Quiz room',
@@ -91,6 +94,7 @@ function readRoute() {
   return { page: page || 'overview', id: id || '' };
 }
 function activeNav() {
+  if (route.page === 'lesson' && getLesson(route.id)?.versions) return 'arranging';
   if (
     route.page === 'catalog' &&
     (route.id === 'saved' || new URLSearchParams(readRoute().id.split('?')[1]).get('saved') === '1')
@@ -138,13 +142,14 @@ function drawHeader() {
           : route.page === 'quiz'
             ? 'Session'
             : '';
-  const label = names[route.page] || 'Studio';
+  const label = segment === 'arranging' ? names.arranging : names[route.page] || 'Studio';
   header.innerHTML = `<div class="desktop-crumb"><a href="#/overview">Studio</a>${icon('next', 12)}${child ? `<a href="#/${segment}">${label}</a>${icon('next', 12)}<strong>${esc(child)}</strong>` : `<strong>${label}</strong>`}</div><div class="mobile-nav"><button class="icon-button" data-action="menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="${mobileOpen}">${icon('menu')}</button>${brand()}</div><div class="top-actions"><button class="finder-button" data-action="finder" aria-label="Find a lesson">${icon('search', 17)}<span>Find a lesson</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>${account ? `<button class="button secondary account-button" data-action="account">${icon('user', 16)} ${esc(account.name)}</button>` : `<button class="button plain" data-action="signin">Sign in</button><button class="button primary" data-action="signup" aria-label="Create account"><span class="account-long">Create account</span><span class="account-short" aria-hidden="true">Join</span></button>`}</div>`;
 }
 function drawContent() {
   const { page, id } = route;
   const views = {
     overview,
+    arranging: arrangingPage,
     paths: pathsPage,
     path: () => pathPage(id),
     lesson: () => lessonPage(id),
@@ -271,6 +276,10 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
+  if (a.startsWith('arrange-')) {
+    arrangementAction(el, route.id, drawContent);
+    return;
+  }
   if (a.startsWith('builder-')) {
     builderAction(el);
     return;
@@ -390,6 +399,10 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.arrangeMoment) {
+    changeMoment(el);
+    return;
+  }
   if (el.id === 'set-auto') {
     setAutoAdvance(el.checked);
     return;
@@ -499,7 +512,7 @@ window.addEventListener('offbeat-progress', (e) => {
     drawContent();
   } else if (
     ['remote', 'activity'].includes(e.detail) &&
-    ['overview', 'progress', 'path', 'paths', 'quizzes'].includes(route.page)
+    ['overview', 'progress', 'path', 'paths', 'quizzes', 'arranging'].includes(route.page)
   )
     drawContent();
   else if (e.detail === 'remote' && route.page === 'play') refreshPianoHistory();

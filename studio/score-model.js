@@ -141,6 +141,7 @@ function abcPitch(raw, signature, measure, continued) {
 }
 
 function chordSymbol(event) {
+  if (event.chord) return event.chord;
   if (event.notes.length < 2 || !event.label) return '';
   for (const item of event.label.split('·').map((s) => s.trim())) {
     if (
@@ -189,6 +190,35 @@ function systems(parts, width) {
   return result;
 }
 
+// A change in one hand can fall inside a sustained note in the other.
+// Keep each staff's rhythm independent while retaining the shared playback clock.
+function handTimeline(events, left, ticksPerBar) {
+  const spans = [];
+  let tick = 0;
+  for (const [index, event] of events.entries()) {
+    const held = index > 0 && (left ? event.holdLeft : event.holdRight);
+    const previous = spans.at(-1);
+    if (held && tick % ticksPerBar && (left || !event.chord)) {
+      previous.beats += event.beats;
+      previous.through = index;
+    } else {
+      if (held) previous.tie = true;
+      spans.push({ index, through: index, beats: event.beats, held });
+    }
+    tick += Math.round(event.beats * unit);
+  }
+  const result = timeline(spans, ticksPerBar);
+  for (const part of result.parts) {
+    const span = spans[part.event];
+    part.event = span.index;
+    part.through = span.through;
+    part.chordStart = !part.continued;
+    part.continued ||= span.held;
+    part.tie ||= span.tie;
+  }
+  return result;
+}
+
 export function notate(score, { width = 620, labels = false } = {}) {
   const key = score.key || 'C',
     meter = score.meter || '4/4';
@@ -196,9 +226,17 @@ export function notate(score, { width = 620, labels = false } = {}) {
   const ticksPerBar = (unit * num * 4) / den;
   const staff = scoreStaff(score),
     grand = staff === 'grand';
-  const { parts, tripletSizes, expressive } = timeline(score.events, ticksPerBar);
+  const clock = timeline(score.events, ticksPerBar);
+  const { parts, expressive } = clock;
   const rows = systems(parts, width);
   const voices = grand ? ['R', 'L'] : ['P'];
+  const independent = score.events.some((event) => event.holdLeft || event.holdRight);
+  const staves = new Map(
+    voices.map((voice) => [
+      voice,
+      independent ? handTimeline(score.events, voice === 'L', ticksPerBar) : clock,
+    ]),
+  );
   const signature = keyAccidentals(key);
   const ranges = [];
   let abc = 'X:1\nM:' + meter + '\nL:1/8\n';
@@ -215,7 +253,8 @@ export function notate(score, { width = 620, labels = false } = {}) {
       for (const bar of bars) {
         const measure = new Map();
         let prev;
-        const inBar = parts.filter((p) => p.bar === bar);
+        const { parts: staffParts, tripletSizes } = staves.get(voice);
+        const inBar = staffParts.filter((p) => p.bar === bar);
         for (const p of inBar) {
           const event = score.events[p.event];
           const pitches = voicePitches(event, voice, score, grand);
@@ -227,14 +266,21 @@ export function notate(score, { width = 620, labels = false } = {}) {
             abc += ' ';
           const start = abc.length;
           if (p.tuplet && p.beat !== prev?.beat) abc += '(3:2:' + tripletSizes.get(p.beat);
-          if (labels && voice === voices[0] && !p.continued) {
+          if (labels && voice === voices[0] && (p.chordStart ?? !p.continued)) {
             const symbol = chordSymbol(event);
             if (symbol) abc += '"' + symbol + '"';
           }
           const names = pitches.map((pitch) => abcPitch(pitch, signature, measure, p.continued));
           abc += names.length === 0 ? 'z' : names.length === 1 ? names[0] : '[' + names.join('') + ']';
           abc += abcLength(p.duration) + (p.tie && names.length ? '-' : '');
-          ranges.push({ start, end: abc.length, event: p.event, voice, bar });
+          ranges.push({
+            start,
+            end: abc.length,
+            event: p.event,
+            through: p.through ?? p.event,
+            voice,
+            bar,
+          });
           prev = p;
         }
         abc += bar === parts.at(-1).bar ? ' |]' : ' |';
