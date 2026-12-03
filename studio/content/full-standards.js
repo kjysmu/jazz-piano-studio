@@ -1,7 +1,7 @@
-import { midiForPitch } from './score-study.js';
+import { advancedStandards, alternateChecks } from './advanced-standards.js';
 import { earlyStandards } from './early-standards.js';
 import { extendedStandards } from './extended-standards.js';
-import { cells, readLine, compile, startingState } from './arranger-model.js';
+import { addInner, cells, readLine, compile, startingState, reharmonized } from './arranger-model.js';
 
 const checks = {
   'after-youve-gone': [
@@ -183,13 +183,13 @@ const checks = {
     ],
   ],
 };
-export const standardSources = earlyStandards.map((t) => ({
+export const standardSources = [...earlyStandards, ...advancedStandards].map((t) => ({
   id: 'print-' + t.id,
   type: 'web',
   title: t.title + ' · published sheet music',
   author: t.credit,
   detail: t.print,
-  url: 'https://levysheetmusic.mse.jhu.edu/collection/' + t.levy,
+  url: t.url || 'https://levysheetmusic.mse.jhu.edu/collection/' + t.levy,
 }));
 // Compare the shell setting with a distinctive moment in the performance.
 const listening = {
@@ -382,15 +382,7 @@ function makeTune(t) {
     sections.push({ name, firstBar, lastBar: bars.length, tip });
   }
   const inner = {};
-  for (const [number, notes] of Object.entries(harmony[t.id] || {})) {
-    const bar = Number(number) - 1 + Number(!!t.pickup);
-    const attacks = melody[bar].flatMap((e, i) => (e.pitch && !e.tie ? [i] : []));
-    for (const [i, s] of notes.split(' ').entries()) {
-      if (s === '-') continue;
-      if (attacks[i] === undefined) throw Error('Missing attack in ' + t.id + ' ' + number);
-      inner[bar + '-' + attacks[i]] = s.split('+').map(midiForPitch);
-    }
-  }
+  addInner({ ...t, melody }, inner, t.inner || harmony[t.id]);
   return {
     ...t,
     inner,
@@ -402,7 +394,7 @@ function makeTune(t) {
     id: 'standard-' + t.id,
   };
 }
-export const fullTunes = [...earlyStandards, ...extendedStandards].map(makeTune);
+export const fullTunes = [...earlyStandards, ...extendedStandards, ...advancedStandards].map(makeTune);
 export const fullLessons = fullTunes.map((t) => {
   const offset = Number(t.pickup),
     first = offset + 1;
@@ -420,8 +412,27 @@ export const fullLessons = fullTunes.map((t) => {
     if (t.pickup) state.bars[0] = t.bars[0];
     return { title, guide, score: compile(t, state, !i).score };
   });
-  const [where, prompt, choices, explanation] = listening[t.id.slice(9)];
-  const scoreChecks = checks[t.id.slice(9)].map(([bar, prompt, choices, explanation]) => ({
+  const [where, prompt, choices, explanation] = t.listening || listening[t.id.slice(9)];
+  const extra = [];
+  if (t.alternate) {
+    const [bar, question, options, reason] = alternateChecks[t.id.slice(9)];
+    editions.push({
+      title: 'Reharmonized',
+      guide: t.alternate.title,
+      score: compile(t, reharmonized(t)).score,
+    });
+    extra.push({
+      id: 'reharm',
+      from: 3,
+      to: 4,
+      firstBar: bar,
+      lastBar: bar + 1,
+      prompt: question,
+      choices: options,
+      explanation: reason,
+    });
+  }
+  const scoreChecks = (t.checks || checks[t.id.slice(9)]).map(([bar, prompt, choices, explanation]) => ({
     version: 3,
     firstBar: bar + offset,
     lastBar: bar + offset + 3,
@@ -437,12 +448,30 @@ export const fullLessons = fullTunes.map((t) => {
     level: t.level,
     study: t.study,
     editions,
+    reharmTitle: t.alternate?.title,
     summary: t.summary,
     edition: { label: t.credit + ' · Published score', url: t.source.url },
     example: editions[3].score,
     explanation: [
       t.print,
-      ...t.sections.map((s) => 'Bars ' + s.firstBar + '–' + s.lastBar + '. ' + s.tip),
+      ...(t.alternate
+        ? [
+            t.alternate.title +
+              '. Open Reharmonized in the Arranging Studio and use Compare bar to hear both settings.',
+          ]
+        : []),
+      ...t.sections.map(
+        (s, i) =>
+          'Bars ' +
+          s.firstBar +
+          '–' +
+          s.lastBar +
+          '. ' +
+          s.tip +
+          (t.alternate?.tips[i - offset]
+            ? ' Switch to Reharmonized. ' + t.alternate.tips[i - offset]
+            : ''),
+      ),
     ],
     steps: [
       'Sing the head over bass and drums. Count the length of each phrase before looking back at the score.',
@@ -483,6 +512,7 @@ export const fullLessons = fullTunes.map((t) => {
         choices,
         explanation,
       },
+      ...extra,
     ],
   };
 });

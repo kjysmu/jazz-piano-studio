@@ -264,14 +264,13 @@ export function bandPlan(
     items.push({ type: 'count', beat: i - chart.meter, level: i === 0 ? 1 : 0.7 });
   const pickup = usesPickup(chart, range);
   const first = range.first + Number(pickup);
+  // Keep a pickup and its downbeat in one pass so ties can cross that boundary.
   const guideEvents =
-    guide === 'off' ? [] : passage(chart.score, first, 0, range.last - first + 1).events;
-  const pickupEvents = pickup && guide !== 'off' ? passage(chart.score, 0).events : [];
+    guide === 'off' ? [] : passage(chart.score, range.first, 0, range.last - range.first + 1).events;
   let offset = 0;
   for (let chorus = 0; chorus < choruses; chorus++) {
     if (guide === 'all' || (guide === 'heads' && (chorus === 0 || chorus === choruses - 1))) {
-      addPianoPass(items, pickupEvents, offset - chart.meter, hand);
-      addPianoPass(items, guideEvents, offset, hand);
+      addPianoPass(items, guideEvents, offset - (pickup ? chart.meter : 0), hand);
     }
     for (let bar = first; bar <= range.last; bar++) {
       if (chart.pickupBar && bar === 0) {

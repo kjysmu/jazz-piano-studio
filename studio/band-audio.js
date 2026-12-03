@@ -93,13 +93,20 @@ export function playBand(
   range,
   bpm,
   choruses,
-  { onPosition, onFinish, guide = 'off', mix, loop = false, countIn = true },
+  { onPosition, onFinish, guide = 'off', mix, loop = false, countIn = true, countBeforePickup = false },
 ) {
   const { context: ac, output } = graph,
     beat = 60 / bpm,
     plan = bandPlan(chart, range, choruses, guide, mix);
-  const leadIn = countIn || plan.items.some((e) => e.type === 'piano' && e.beat < 0) ? chart.meter : 0;
+  const extra =
+    countBeforePickup && chart.pickupBar && range.first === 0 && range.last > 0 ? chart.meter : 0;
+  const leadIn =
+    extra + (countIn || plan.items.some((e) => e.type === 'piano' && e.beat < 0) ? chart.meter : 0);
   const first = plan.items.filter((e) => countIn || e.type !== 'count');
+  if (extra)
+    first.unshift(
+      ...first.filter((e) => e.type === 'count').map((e) => ({ ...e, beat: e.beat - extra })),
+    );
   // Place the next pickup at the end of each chorus, without another count-in.
   const cycle = first.filter((e) => e.beat >= 0);
   if (loop) {
@@ -148,7 +155,7 @@ export function playBand(
       index++;
       if (at >= ac.currentTime - 0.025) sound(ac, bus, e, Math.max(ac.currentTime, at), beat);
     }
-    const quant = Math.max(-chart.meter, Math.floor(now * 4) / 4);
+    const quant = Math.max(-chart.meter - extra, Math.floor(now * 4) / 4);
     if (quant !== lastTick) {
       lastTick = quant;
       onPosition(quant);
@@ -160,7 +167,7 @@ export function playBand(
   }
   timer = setInterval(tick, 28);
   tick();
-  return { stop, position, beats: plan.beats, seconds: () => Math.max(0, position() * beat) };
+  return { stop, position, downbeat, beats: plan.beats, seconds: () => Math.max(0, position() * beat) };
 }
 
 export const canRecord = () =>

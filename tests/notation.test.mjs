@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 import { lessons } from '../studio/content/curriculum.js';
 import { library, keysFor } from '../studio/arranger-library.js';
-import { compile, startingState } from '../studio/content/arranger-model.js';
+import { compile, startingState, reharmonized } from '../studio/content/arranger-model.js';
 import { pianoAttacks } from '../studio/audio.js';
 import { questions } from '../studio/content/quizzes.js';
 import { questionScore } from '../studio/content/score-references.js';
@@ -128,6 +128,13 @@ test('the editable scores engrave their sounding pitches, ties and rhythms in al
     for (const key of keysFor(tune)) {
       const { score } = compile(tune, { ...startingState(tune), key });
       verifyEngraving(score, tune.id + ' ' + key, 720, true);
+      if (tune.alternate)
+        verifyEngraving(
+          compile(tune, { ...reharmonized(tune), key }).score,
+          tune.id + ' alternate ' + key,
+          420,
+          true,
+        );
     }
 });
 
@@ -181,7 +188,7 @@ test('arranging quizzes use distinct sounding options, audible excerpts and one 
   for (const lesson of lessons.filter((l) => l.versions || l.editions)) {
     const bass = new Set();
     const pool = questions.filter((q) => q.lesson === lesson.id);
-    assert.equal(pool.length, 24, lesson.id);
+    assert.equal(pool.length, lesson.reharmTitle ? 25 : 24, lesson.id);
     for (const q of pool) {
       const heard = sound(q.score);
       assert.notEqual(heard, '[]', q.id);

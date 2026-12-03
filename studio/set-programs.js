@@ -21,6 +21,21 @@ export const programScores = [
     ],
   },
   {
+    id: 'rechanges',
+    title: 'A second chorus',
+    tab: 'Second chorus',
+    description:
+      'Play the written head with the band. Study the alternate changes in the Arranging Studio, then try your own second chorus before returning to the head.',
+    tunes: [
+      'whispering',
+      's-wonderful',
+      'the-man-i-love',
+      'limehouse',
+      'georgia-on-my-mind',
+      'fascinating-rhythm',
+    ].map((id) => ['standard-' + id, 3]),
+  },
+  {
     id: 'songbook',
     title: 'Ballads and blues',
     tab: 'Ballads and blues',

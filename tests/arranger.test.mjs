@@ -19,7 +19,7 @@ import { pianoAttacks } from '../studio/audio.js';
 const tea = fullTunes.find((t) => t.id === 'standard-tea-for-two');
 const chart = (t, d) => chartFor({ id: t.id, example: compile(t, d).score });
 test('full refrains have complete sections, independent hands and playable voicings', () => {
-  assert.equal(fullTunes.length, 12);
+  assert.equal(fullTunes.length, 18);
   assert.equal(editorFor('arrange-tea-for-two'), tea.id);
   assert.equal(editorFor('arrange-avalon'), 'set-avalon');
   for (const t of fullTunes) {

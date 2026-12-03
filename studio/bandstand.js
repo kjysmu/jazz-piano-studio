@@ -129,7 +129,7 @@ export function bandPage(route = '') {
   const form = chart.sections
     .map((s, i) => option(i, s.name + ' · ' + s.firstBar + '–' + s.lastBar, settings.section))
     .join('');
-  const tools = `<div class="band-page-actions">${chart.edition ? link('arranger/' + chart.id, 'Arranging Studio', 'text-link', 'piano') : ''}${link('sets', 'Set lists', 'button secondary', 'paths')}${link('lesson/' + chart.id, 'Open full lesson', 'text-link', 'book')}${tuneQuizLink(chart.id, rehearsal)}</div>`;
+  const tools = `<div class="band-page-actions">${link('coach/'+chart.id+'?version=band','MIDI coach','text-link','tempo')}${chart.edition ? link('arranger/' + chart.id, 'Arranging Studio', 'text-link', 'piano') : ''}${link('sets', 'Set lists', 'button secondary', 'paths')}${link('lesson/' + chart.id, 'Open full lesson', 'text-link', 'book')}${tuneQuizLink(chart.id, rehearsal)}</div>`;
   const credit = chart.edition
     ? `<a class="band-credit" href="${esc(chart.edition.url)}" target="_blank" rel="noopener noreferrer">${esc(chart.edition.label)}</a>`
     : '';

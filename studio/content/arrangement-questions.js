@@ -64,7 +64,9 @@ function alternatives(items, target, key, offset) {
 
 export function arrangementQuestions(lesson) {
   const result = [];
-  const versions = lesson.versions || lesson.editions;
+  // The four-choice texture questions compare the lead, shells, rootless and performance settings.
+  // A fifth edition has its own model versus reharmonization listening question.
+  const versions = lesson.versions || lesson.editions.slice(0, 4);
   const first = 1 + (lesson.example.band?.introBars || 0);
   const length = lesson.example.band?.bars.length || 8;
   const bars = Array.from({ length: length - first + 1 }, (_, i) => first + i);

@@ -104,9 +104,8 @@ test('the piano guide voices the written notes on the band clock and leaves the 
   for (const chart of charts) {
     const full = rangeFor(chart, -1),
       span = chorusBeats(chart, full);
-    const first = Number(chart.pickupBar);
-    const written = passage(chart.score, first, 0, full.last - first + 1);
-    let at = 0;
+    const written = passage(chart.score, 0, 0, full.last + 1);
+    let at = chart.pickupBar ? -chart.meter : 0;
     // Derive each staff's attack and release independently, including ties.
     const expected = written.events.flatMap((e, i) => {
       const beat = at;
@@ -129,8 +128,16 @@ test('the piano guide voices the written notes on the band clock and leaves the 
       items
         .filter((e) => e.beat >= lo && e.beat < hi)
         .map((e) => [Math.round((e.beat - lo) * 24), e.notes, Math.round(e.length * 24)]);
-    assert.deepEqual(ticks(heads, 0, span), expected, chart.id);
-    assert.deepEqual(ticks(all, span * 2, span * 3), expected, chart.id);
+    assert.deepEqual(
+      ticks(heads, 0, span),
+      expected.filter(([beat]) => beat >= 0),
+      chart.id,
+    );
+    assert.deepEqual(
+      ticks(all, span * 2, span * 3),
+      expected.filter(([beat]) => beat >= 0),
+      chart.id,
+    );
     assert.equal(
       heads.filter((e) => e.beat >= span && e.beat < 2 * span - (chart.pickupBar ? chart.meter : 0))
         .length,
@@ -139,13 +146,9 @@ test('the piano guide voices the written notes on the band clock and leaves the 
     if (chart.pickupBar) {
       assert.deepEqual(
         all.filter((e) => e.beat < 0).map((e) => [e.beat, e.notes, e.length]),
-        passage(chart.score, 0).events.reduce(
-          ({ beat, notes }, e) => ({
-            beat: beat + e.beats,
-            notes: e.notes.length ? [...notes, [beat, e.notes, e.beats]] : notes,
-          }),
-          { beat: -chart.meter, notes: [] },
-        ).notes,
+        expected
+          .filter(([beat]) => beat < 0)
+          .map(([beat, notes, duration]) => [beat / 24, notes, duration / 24]),
       );
       for (const e of all.filter((e) => e.beat < 0))
         assert.ok(heads.some((p) => p.beat === span * 2 + e.beat && p.notes.includes(e.notes[0])));

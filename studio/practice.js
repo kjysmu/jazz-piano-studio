@@ -265,10 +265,16 @@ export function savePractice(form) {
   toast(`${mins} practice minute${mins === 1 ? '' : 's'} saved.`);
 }
 let onPianoNote;
-export function pressKey(key, midi, velocity = 1) {
+export function pressKey(key, midi, velocity = 1, timestamp = performance.now()) {
   if (held.has(key)) return;
   try {
-    held.set(key, { midi, release: playKey(midi, velocity) });
+    held.set(key, {
+      midi,
+      release:
+        key.startsWith('midi-') && document.getElementById('coach-silent')?.checked
+          ? () => {}
+          : playKey(midi, velocity),
+    });
   } catch {
     held.set(key, { midi, release() {} });
     toast('Audio could not start in this browser.');
@@ -276,7 +282,7 @@ export function pressKey(key, midi, velocity = 1) {
   document.querySelector(`[data-note="${midi}"]`)?.classList.add('held');
   const label = document.querySelector('#played-note');
   if (label) label.textContent = noteName(midi);
-  onPianoNote?.(midi);
+  onPianoNote?.(midi, timestamp);
 }
 export function releaseKey(key) {
   const entry = held.get(key);
@@ -293,7 +299,7 @@ export function bindKeyboard(onNote) {
     if (!el) return;
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
-    pressKey('pointer' + e.pointerId, +el.dataset.note);
+    pressKey('pointer' + e.pointerId, +el.dataset.note, 1, e.timeStamp);
   });
   document.addEventListener('click', (e) => {
     const key = e.target.closest('[data-note]');
@@ -323,7 +329,12 @@ export function bindKeyboard(onNote) {
     if (i < 0) return;
     e.preventDefault();
     if (!e.repeat)
-      pressKey('keyboard' + e.code, Number(document.querySelector('.keyboard').dataset.pianoBase) + i);
+      pressKey(
+        'keyboard' + e.code,
+        Number(document.querySelector('.keyboard').dataset.pianoBase) + i,
+        1,
+        e.timeStamp,
+      );
   });
   document.addEventListener('keyup', (e) => {
     releaseKey('keyboard' + e.code);

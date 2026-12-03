@@ -59,6 +59,7 @@ import {
   changePiano,
   refreshPianoHistory,
 } from './piano-room.js';
+import { coachPage, attachCoach, leaveCoach, coachAction, coachChange, coachNote } from './coach.js';
 import { leaveMidi, toggleMidi } from './midi-input.js';
 import { bandPage, attachBand, leaveBand, bandAction, changeBand, bandAttack } from './bandstand.js';
 import { setListPage, setListAction, setAutoAdvance, migrateGuestSets } from './setlists.js';
@@ -74,6 +75,7 @@ const nav = [
   ['paths', 'paths', 'Learning paths'],
   ['arranging', 'note', 'Arranging standards'],
   ['arranger', 'piano', 'Arranging Studio'],
+  ['coach', 'tempo', 'MIDI coach'],
   ['quizzes', 'quiz', 'Quiz room'],
   ['practice', 'piano', 'Practice room'],
   ['bandstand', 'bandstand', 'The bandstand'],
@@ -84,6 +86,7 @@ const names = {
   paths: 'Learning paths',
   arranging: 'Arranging standards',
   arranger: 'Arranging Studio',
+  coach: 'MIDI coach',
   path: 'Learning paths',
   lesson: 'Learning paths',
   quizzes: 'Quiz room',
@@ -160,6 +163,7 @@ function drawContent() {
     overview,
     arranging: arrangingPage,
     arranger: () => arrangerPage(id),
+    coach: () => coachPage(id),
     paths: pathsPage,
     path: () => pathPage(id),
     lesson: () => lessonPage(id),
@@ -177,6 +181,7 @@ function drawContent() {
   main.innerHTML = (Object.hasOwn(views, page) ? views[page] : missingPage)();
   attachScores();
   if (page === 'arranger') attachArranger();
+  if (page === 'coach') attachCoach();
   if (page === 'library') updateLibrary();
   if (page === 'lesson') {
     const list = main.querySelector('.syllabus ol');
@@ -206,11 +211,12 @@ function menu(open) {
 function navigate(focus = true) {
   if (mobileOpen) menu(false);
   if (route.page === 'arranger') leaveArranger();
+  if (route.page === 'coach') leaveCoach();
   if (route.page === 'bandstand') leaveBand();
   stopPractice();
   leaveScores();
   const next = readRoute();
-  if (['play', 'bandstand'].includes(route.page) && next.page !== route.page) leaveMidi();
+  if (['play', 'bandstand', 'coach'].includes(route.page) && next.page !== route.page) leaveMidi();
   route = next;
   if (route.page === 'quizzes') enterBuilder(route.id);
   if (route.page === 'lesson' && getLesson(route.id))
@@ -288,6 +294,10 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
+  if (a.startsWith('coach-')) {
+    coachAction(a.slice(6), el);
+    return;
+  }
   if (a.startsWith('ar-')) {
     arrangerAction(a.slice(3), el);
     return;
@@ -316,7 +326,7 @@ document.addEventListener('click', async (e) => {
     await bandAction(a, el);
     return;
   }
-  if (a === 'keys-midi' && route.page === 'bandstand') {
+  if (a === 'keys-midi' && ['bandstand', 'coach'].includes(route.page)) {
     await toggleMidi();
     return;
   }
@@ -415,6 +425,10 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.coach) {
+    coachChange(el);
+    return;
+  }
   if (el.dataset.ar) {
     arrangerChange(el);
     return;
@@ -556,6 +570,7 @@ window.addEventListener('offbeat-before-identity', (e) => {
   if (e.detail?.guestTarget) migrateGuestSets(e.detail.guestTarget);
 });
 window.addEventListener('pagehide', () => {
+  leaveCoach();
   leaveBand();
   leaveMidi();
   stopPractice();
@@ -564,7 +579,8 @@ window.addEventListener('pagehide', () => {
 window.matchMedia('(min-width: 861px)').addEventListener('change', (e) => {
   if (e.matches && mobileOpen) menu(false);
 });
-bindKeyboard((midi) => {
+bindKeyboard((midi, timestamp) => {
+  if (route.page === 'coach') coachNote(midi, timestamp);
   capturePiano(midi);
   bandAttack();
 });

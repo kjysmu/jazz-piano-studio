@@ -387,3 +387,32 @@ export function compile(tune, state, lead = false) {
     },
   };
 }
+
+// Examples use chorus bar numbers, excluding any written pickup.
+export function addInner(t, inner, lines) {
+  for (const [number, notes] of Object.entries(lines || {})) {
+    const bar = Number(number) - 1 + Number(!!t.pickup);
+    const attacks = t.melody[bar].flatMap((e, i) => (e.pitch && !e.tie ? [i] : []));
+    for (const [i, s] of notes.split(' ').entries()) {
+      if (s === '-') continue;
+      if (attacks[i] === undefined) throw Error('Missing attack in ' + t.id + ' ' + number);
+      inner[bar + '-' + attacks[i]] = s.split('+').map(midiForPitch);
+    }
+  }
+}
+export function reharmonized(t) {
+  const d = startingState(t),
+    alt = t.alternate;
+  if (!alt) return d;
+  d.style = 'reharm';
+  d.inner = {};
+  addInner(t, d.inner, alt.inner);
+  const index = (n) => Number(n) - 1 + Number(t.pickup);
+  for (const [n, chords] of Object.entries(alt.changes)) d.bars[index(n)] = cells(chords, 'c');
+  for (const [n, notes] of Object.entries(alt.left)) {
+    notes.split('|').forEach((shape, i) => {
+      if (shape !== '-') d.bars[index(n)][i].custom = shape.split(' ').map(midiForPitch);
+    });
+  }
+  return d;
+}

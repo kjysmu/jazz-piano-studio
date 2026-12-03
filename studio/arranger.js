@@ -2,6 +2,7 @@ import { library, keysFor, feels, readDraft, applyStyle } from './arranger-libra
 import {
   compile,
   startingState,
+  reharmonized,
   parseChord,
   symbol,
   transposeChord,
@@ -39,7 +40,7 @@ const tabs = (id, map, value) =>
   `<div class="ar-tabs" role="group" aria-label="${id}">${Object.entries(map)
     .map(([k, v]) => btn(id, v, '', '', `data-value="${k}" aria-pressed="${value === k}"`))
     .join('')}</div>`;
-const views = { lead: 'Lead sheet', model: 'Model', mine: 'My arrangement' };
+const views = { lead: 'Lead sheet', model: 'Model', reharm: 'Reharmonized', mine: 'My arrangement' };
 const piano = { both: 'Both hands', left: 'Left only', right: 'Right only', off: 'No piano' };
 const prefs = { hand: 'both', bass: true, drums: true, loop: false, count: false, range: 'all' };
 const storage = (t) => 'offbeat.arranger.v1.' + encodeURIComponent(accountKey()) + '.' + t.id;
@@ -88,12 +89,18 @@ function rebuild() {
   const state =
     view === 'mine'
       ? draft
-      : { ...startingState(tune), key: draft.key, bpm: draft.bpm, feel: draft.feel };
+      : {
+          ...(view === 'reharm' ? reharmonized(tune) : startingState(tune)),
+          key: draft.key,
+          bpm: draft.bpm,
+          feel: draft.feel,
+        };
   music = compile(tune, state, view === 'lead');
   if (!music.slots.some((s) => s.bar === bar && s.i === cell)) cell = 0;
 }
-export function arrangerPage(id) {
+export function arrangerPage(route = '') {
   leaveArranger();
+  const [id, query] = route.split('?');
   tune =
     library.find((t) => t.id === (id || read(storage({ id: 'last' })))) ||
     library.find((t) => t.id === 'standard-tea-for-two');
@@ -104,13 +111,13 @@ export function arrangerPage(id) {
   cell = 0;
   undo = [];
   redo = [];
-  view = 'mine';
+  view = tune.alternate && new URLSearchParams(query).get('version') === 'reharm' ? 'reharm' : 'mine';
   notice = '';
   keyboardBase = null;
   highlight = null;
   save();
   rebuild();
-  return `<div class="ar" id="ar-root"><div class="ar-heading"><div><span class="eyebrow accent">Interactive arranging studio</span><h1>${esc(tune.title)}</h1><p>${esc(tune.credit)} · ${count() - Number(tune.pickup)} bars${tune.pickup ? ' + pickup' : ''} · ${tune.short ? 'Workshop excerpt' : 'Full refrain'}</p></div><div class="actions">${link('lesson/' + tune.id, 'Lesson', 'text-link', 'book')}${!tune.short ? link('bandstand/' + tune.id, 'Bandstand', 'text-link', 'bandstand') : ''}${btn('print', 'Print score', 'book')}</div></div>
+  return `<div class="ar" id="ar-root"><div class="ar-heading"><div><span class="eyebrow accent">Interactive arranging studio</span><h1>${esc(tune.title)}</h1><p>${esc(tune.credit)} · ${count() - Number(tune.pickup)} bars${tune.pickup ? ' + pickup' : ''} · ${tune.short ? 'Workshop excerpt' : 'Full refrain'}</p></div><div class="actions">${link('coach/' + tune.id + '?version=draft', 'MIDI coach', 'button secondary', 'tempo')}${link('lesson/' + tune.id, 'Lesson', 'text-link', 'book')}${!tune.short ? link('bandstand/' + tune.id, 'Bandstand', 'text-link', 'bandstand') : ''}${btn('print', 'Print score', 'book')}</div></div>
  <div id="ar-controls" class="ar-transport panel"></div>
  <div class="ar-work"><div class="ar-main"><section class="ar-sheet panel" data-score-id="arranger"><div id="ar-sheet-head"></div>
  <div id="ar-paper" class="score-paper" data-score-paper="arranger" role="group" aria-label="Piano arrangement"></div>
@@ -176,7 +183,7 @@ function sheet() {
     last = lineLast(bar),
     section = sectionAt(bar);
   $('sheet-head').innerHTML =
-    `${tabs('view', views, view)}<div class="ar-line"><div><small class="eyebrow accent">Bars ${first + 1}${first === last ? '' : '–' + (last + 1)} of ${count()}</small><h2>${esc(section.name)}</h2></div><div>${btn('prev', '', 'previous', 'secondary', `aria-label="Previous score line" ${first === 0 ? 'disabled' : ''}`)}${btn('next', '', 'next', 'secondary', `aria-label="Next score line" ${last === count() - 1 ? 'disabled' : ''}`)}</div></div>`;
+    `${tabs('view', tune.alternate ? views : { lead: views.lead, model: views.model, mine: views.mine }, view)}<div class="ar-line"><div><small class="eyebrow accent">Bars ${first + 1}${first === last ? '' : '–' + (last + 1)} of ${count()}</small><h2>${esc(section.name)}</h2></div><div>${btn('prev', '', 'previous', 'secondary', `aria-label="Previous score line" ${first === 0 ? 'disabled' : ''}`)}${btn('next', '', 'next', 'secondary', `aria-label="Next score line" ${last === count() - 1 ? 'disabled' : ''}`)}</div></div>`;
   const { events, indices } = passage(music.score, first, 0, last - first + 1);
   updateEntryScore(
     $('paper'),
@@ -195,7 +202,7 @@ function sheet() {
   $('strip').innerHTML =
     `<div class="ar-measures">${bars(first, last)}</div><p class="ar-help">${events[0].holdRight && events[0].notes.length > events[0].lowerCount ? 'Carry the opening right-hand notes over from the previous line. ' : ''}Tap a note or a chord to select its harmony. The number above each group is the bar.</p>${btn('jump-edit', 'Edit selected chord', 'piano', 'secondary ar-mobile')}`;
   $('cue').innerHTML =
-    `<span class="eyebrow">At the piano</span><p>${esc(section.tip || tune.summary)}</p>`;
+    `<span class="eyebrow">At the piano</span><p>${esc(view === 'reharm' ? tune.alternate.tips[tune.sections.indexOf(section) - Number(tune.pickup)] || section.tip : section.tip || tune.summary)}</p>`;
 }
 const attack = (s) => s.attacks.find((a) => a.id === attackId) || s.attacks[0];
 const selectedNotes = (s) => (hand === 'left' ? s.notes : attack(s)?.inner || []);
@@ -252,6 +259,10 @@ function voicingStaff(s) {
   );
 }
 function editor() {
+  const coach = $('root').querySelector('a[href^="#/coach/"]');
+  if (coach)
+    coach.href =
+      '#/coach/' + tune.id + '?version=' + ({ mine: 'draft' }[view] || view) + '&bar=' + (bar + 1);
   const s = activeSlot(),
     c = s.chord;
   const saved = storageOK ? 'Draft saved on this device' : 'Storage unavailable. Keep this tab open.';
@@ -274,7 +285,9 @@ function editor() {
     $('editor').innerHTML =
       heading +
       notes +
-      `<p>${view === 'lead' ? 'The melody plays alone on the piano. Listen for space between its phrases.' : 'This is the starting piano arrangement. Your edits are saved separately.'}</p>${btn('view', 'Edit my arrangement', 'piano', 'primary', 'data-value="mine"')}`;
+      (view === 'reharm'
+        ? `<h3>${esc(tune.alternate.title)}</h3><p>${esc(tune.alternate.tips[tune.sections.indexOf(sectionAt(bar)) - Number(tune.pickup)] || 'Count the pickup into the first phrase.')}${draft.key !== tune.key ? ' Pitch names in the lesson refer to the original key.' : ''}</p><div class="actions">${btn('compare', 'Compare bar', 'headphones', 'primary')}${btn('copy-reharm', 'Copy to my arrangement', 'piano')}</div><p class="ar-help">Compare plays the model first. Copy replaces the whole draft. Undo restores it.</p>`
+        : `<p>${view === 'lead' ? 'The melody plays alone on the piano. Listen for space between its phrases.' : 'This is the starting piano arrangement. Your edits are saved separately.'}</p>${btn('view', 'Edit my arrangement', 'piano', 'primary', 'data-value="mine"')}`);
     voicingStaff(s);
     return;
   }
@@ -383,7 +396,7 @@ function stop() {
   highlight = null;
   if (!was || !$('controls')) return;
   if (was.compare) {
-    view = 'mine';
+    view = was.returnView;
     bar = was.bar;
     cell = was.cell;
     redraw();
@@ -411,7 +424,7 @@ function range() {
 }
 async function start(compare = false) {
   stop();
-  const job = { compare, bar, cell };
+  const job = { compare, bar, cell, returnView: view };
   player = job;
   const span = compare ? { first: bar, last: bar } : range();
   const play = async (stage) => {
@@ -481,7 +494,7 @@ async function start(compare = false) {
       },
       onFinish: () => {
         if (player !== job) return;
-        if (compare && stage === 'model') void play('mine').catch(failed);
+        if (compare && stage === 'model') void play(job.returnView).catch(failed);
         else stop();
       },
     });
@@ -646,6 +659,14 @@ export function arrangerAction(action, el) {
     notice = '';
     keyboardBase = null;
     redraw();
+    return;
+  }
+  if (action === 'copy-reharm' && tune.alternate) {
+    commit(() => {
+      draft = { ...reharmonized(tune), key: draft.key, bpm: draft.bpm, feel: draft.feel };
+      view = 'mine';
+      cell = 0;
+    }, 'Copied the full reharmonization. Undo restores the previous draft.');
     return;
   }
   if (action === 'style') {

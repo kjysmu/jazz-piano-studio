@@ -11,7 +11,7 @@ import {
 import { passage } from '../studio/score-model.js';
 
 test('all band charts match their written chord attacks, bar lengths and section boundaries', () => {
-  assert.equal(charts.length, 32);
+  assert.equal(charts.length, 38);
   assert.equal(new Set(charts.map((c) => c.id)).size, charts.length);
   for (const chart of charts) {
     const { first, last } = rangeFor(chart, -1);

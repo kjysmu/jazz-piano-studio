@@ -43,7 +43,7 @@ function portsChanged() {
       down.delete(key);
       deferred.delete(key);
     }
-    const handler = ({ data }) => {
+    const handler = ({ data, timeStamp }) => {
       const [status, note, velocity] = data;
       const command = status & 0xf0,
         channel = status & 15;
@@ -65,13 +65,13 @@ function portsChanged() {
       const key = 'midi-' + input.id + '-' + channel + '-' + note;
       if (command === 0x90 && velocity > 0) {
         if (
-          !document.querySelector('#piano-answer, #band-piano') ||
+          !document.querySelector('#piano-answer, #band-piano, #coach-keys') ||
           document.querySelector('dialog[open]')
         )
           return;
         if (down.has(key)) release(key);
         down.add(key);
-        pressKey(key, note, 0.17 + (0.83 * velocity) / 127);
+        pressKey(key, note, 0.17 + (0.83 * velocity) / 127, timeStamp);
       } else if (command === 0x80 || (command === 0x90 && velocity === 0)) {
         if (pedals.has(channel) && down.has(key)) deferred.set(key, channel);
         else release(key);
