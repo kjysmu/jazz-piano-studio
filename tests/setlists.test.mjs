@@ -107,10 +107,19 @@ test('the piano guide voices the written notes on the band clock and leaves the 
     const first = Number(chart.pickupBar);
     const written = passage(chart.score, first, 0, full.last - first + 1);
     let at = 0;
-    const expected = written.events.flatMap((e) => {
+    // Derive each staff's attack and release independently, including ties.
+    const expected = written.events.flatMap((e, i) => {
       const beat = at;
       at += e.beats;
-      return e.notes.length ? [[Math.round(beat * 24), e.notes, Math.round(e.beats * 24)]] : [];
+      if (!e.chordMelody)
+        return e.notes.length ? [[Math.round(beat * 24), e.notes, Math.round(e.beats * 24)]] : [];
+      return e.notes.flatMap((n, j) => {
+        const held = j < e.lowerCount ? 'holdLeft' : 'holdRight';
+        if (i && e[held]) return [];
+        let length = e.beats;
+        for (let k = i + 1; written.events[k]?.[held]; k++) length += written.events[k].beats;
+        return [[Math.round(beat * 24), [n], Math.round(length * 24)]];
+      });
     });
     const piano = (guide) => bandPlan(chart, full, 3, guide).items.filter((e) => e.type === 'piano');
     assert.equal(piano('off').length, 0);
@@ -130,9 +139,16 @@ test('the piano guide voices the written notes on the band clock and leaves the 
     if (chart.pickupBar) {
       assert.deepEqual(
         all.filter((e) => e.beat < 0).map((e) => [e.beat, e.notes, e.length]),
-        [[-2, [62], 2]],
+        passage(chart.score, 0).events.reduce(
+          ({ beat, notes }, e) => ({
+            beat: beat + e.beats,
+            notes: e.notes.length ? [...notes, [beat, e.notes, e.beats]] : notes,
+          }),
+          { beat: -chart.meter, notes: [] },
+        ).notes,
       );
-      assert.ok(heads.some((e) => e.beat === span * 2 - 2 && e.notes.includes(62)));
+      for (const e of all.filter((e) => e.beat < 0))
+        assert.ok(heads.some((p) => p.beat === span * 2 + e.beat && p.notes.includes(e.notes[0])));
     }
   }
 });

@@ -21,6 +21,34 @@ export const programScores = [
     ],
   },
   {
+    id: 'songbook',
+    title: 'Ballads and blues',
+    tab: 'Ballads and blues',
+    description:
+      'Play two ballads with brushes, stretch the form on After You’ve Gone and finish with the three strains of St. Louis Blues.',
+    tunes: ['someone-to-watch', 'it-had-to-be-you', 'after-youve-gone', 'st-louis-blues'].map((id) => [
+      'standard-' + id,
+      3,
+    ]),
+  },
+  {
+    id: 'standards',
+    title: 'The standards set',
+    tab: 'Standards',
+    description:
+      'Play eight complete refrains. Take one chorus for the melody, one to improvise and one to bring the tune home.',
+    tunes: [
+      'indiana',
+      'blue-skies',
+      'margie',
+      'some-days',
+      'tea-for-two',
+      'sheik',
+      'sweet-georgia-brown',
+      'i-got-rhythm',
+    ].map((id) => ['standard-' + id, 3]),
+  },
+  {
     id: 'first-call',
     title: 'First call',
     description:

@@ -121,7 +121,7 @@ const lessonLevels = indexLevels({
 });
 
 for (const lesson of lessons) {
-  if (lesson.collection === 'arranging') lessonLevels.set(lesson.id, lesson.level);
+  if (lesson.collection === 'arranging' || lesson.collection === 'standards') lessonLevels.set(lesson.id, lesson.level);
 }
 
 // The original questions have no lesson link. Each family names one task and can

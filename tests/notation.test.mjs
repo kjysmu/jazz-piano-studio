@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { lessons } from '../studio/content/curriculum.js';
+import { library, keysFor } from '../studio/arranger-library.js';
+import { compile, startingState } from '../studio/content/arranger-model.js';
 import { pianoAttacks } from '../studio/audio.js';
 import { questions } from '../studio/content/quizzes.js';
 import { questionScore } from '../studio/content/score-references.js';
@@ -121,6 +123,14 @@ test('arrangements keep the lead melody, fit two hands and sustain each staff in
   assert.equal(pianoAttacks(passage(walk, 5).events, 'right')[0][0].beats, 2);
 });
 
+test('the editable scores engrave their sounding pitches, ties and rhythms in all twelve keys', () => {
+  for (const tune of library)
+    for (const key of keysFor(tune)) {
+      const { score } = compile(tune, { ...startingState(tune), key });
+      verifyEngraving(score, tune.id + ' ' + key, 720, true);
+    }
+});
+
 test('all transposed piano cues and model answers engrave exactly as played', () => {
   for (const skill of pianoSkills) {
     for (const key of keyCycle) {
@@ -168,7 +178,7 @@ test('arranging quizzes use distinct sounding options, audible excerpts and one 
       }),
     );
   }
-  for (const lesson of lessons.filter((l) => l.versions)) {
+  for (const lesson of lessons.filter((l) => l.versions || l.editions)) {
     const bass = new Set();
     const pool = questions.filter((q) => q.lesson === lesson.id);
     assert.equal(pool.length, 24, lesson.id);

@@ -116,13 +116,14 @@ test('two-take prompts change the specified passage and stay attached to their l
       assert.equal(q.choices[q.answer], c.choices[0]);
       assert.equal(q.score.startBar, c.firstBar);
       assert.ok(c.lastBar >= c.firstBar && c.firstBar >= 1, q.id);
-      if (l.versions) {
-        assert.ok(l.versions[c.from] && l.versions[c.to] && c.from !== c.to);
+      const versions = l.versions || l.editions;
+      if (versions) {
+        assert.ok(versions[c.from] && versions[c.to] && c.from !== c.to);
         for (const [version, score] of [
           [c.from, q.score],
           [c.to, q.alternateScore],
         ]) {
-          const source = l.versions[version].score;
+          const source = versions[version].score;
           assert.deepEqual(
             score.events,
             passage(source, c.firstBar - 1, 0, c.lastBar - c.firstBar + 1).events,

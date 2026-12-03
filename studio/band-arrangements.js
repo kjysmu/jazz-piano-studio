@@ -1,3 +1,5 @@
+import { pianoAttacks } from './audio.js';
+import { qualities } from './content/arranger-model.js';
 import { lessons } from './content/curriculum.js';
 import { midiForPitch } from './content/score-study.js';
 import { beatsPerBar, passage } from './score-model.js';
@@ -18,6 +20,7 @@ export const feelNames = {
   son: '2–3 son clave',
 };
 const intervals = {
+  ...qualities,
   '': [0, 4, 7],
   maj7: [0, 4, 7, 11],
   m7: [0, 3, 7, 10],
@@ -47,7 +50,7 @@ function chord(label, beats) {
     tones: intervals[match[2]],
   };
 }
-function chartFor(lesson) {
+export function chartFor(lesson) {
   const score = lesson.example,
     meter = beatsPerBar(score);
   let bars;
@@ -235,16 +238,27 @@ function drumNotes(feel, meter, bar) {
   return hits;
 }
 // Beat zero is the first written downbeat. Count-in clicks occupy negative beats.
-function addPianoPass(items, events, start) {
+function addPianoPass(items, events, start, hand) {
   let at = start;
-  for (const event of events) {
-    if (event.notes.length)
+  const independent = hand !== 'both' || events.some((e) => e.holdLeft || e.holdRight || e.chordMelody);
+  const attacks = independent ? pianoAttacks(events, hand) : null;
+  for (const [i, event] of events.entries()) {
+    if (attacks) {
+      for (const n of attacks[i])
+        items.push({ type: 'piano', beat: at, notes: [n.midi], length: n.beats, level: n.gain });
+    } else if (event.notes.length)
       items.push({ type: 'piano', beat: at, notes: event.notes, length: event.beats });
     at += event.beats;
   }
 }
 
-export function bandPlan(chart, range, choruses = 1, guide = 'off') {
+export function bandPlan(
+  chart,
+  range,
+  choruses = 1,
+  guide = 'off',
+  { hand = 'both', bass = true, drums = true } = {},
+) {
   const items = [];
   for (let i = 0; i < chart.meter; i++)
     items.push({ type: 'count', beat: i - chart.meter, level: i === 0 ? 1 : 0.7 });
@@ -256,8 +270,8 @@ export function bandPlan(chart, range, choruses = 1, guide = 'off') {
   let offset = 0;
   for (let chorus = 0; chorus < choruses; chorus++) {
     if (guide === 'all' || (guide === 'heads' && (chorus === 0 || chorus === choruses - 1))) {
-      addPianoPass(items, pickupEvents, offset - chart.meter);
-      addPianoPass(items, guideEvents, offset);
+      addPianoPass(items, pickupEvents, offset - chart.meter, hand);
+      addPianoPass(items, guideEvents, offset, hand);
     }
     for (let bar = first; bar <= range.last; bar++) {
       if (chart.pickupBar && bar === 0) {
@@ -268,8 +282,8 @@ export function bandPlan(chart, range, choruses = 1, guide = 'off') {
         next = chart.bars[bar === range.last ? first : bar + 1][0];
       const playable = chart.meter - (bar === chart.bars.length - 1 ? chart.trailingRest : 0);
       const sounds = [
-        ...bassNotes(changes, next, chart.feel),
-        ...drumNotes(chart.feel, chart.meter, bar),
+        ...(bass ? bassNotes(changes, next, chart.feel) : []),
+        ...(drums ? drumNotes(chart.feel, chart.meter, bar) : []),
       ];
       for (const sound of sounds)
         if (sound.beat < playable)

@@ -70,7 +70,7 @@ function loadPrefs(c) {
   const pref = readPrefs(c.id),
     guide = readPrefs('guide');
   return {
-    guide: Object.hasOwn(guideModes, guide) ? guide : 'off',
+    guide: Object.hasOwn(guideModes, guide) ? guide : c.id.startsWith('standard-') ? 'all' : 'off',
     bpm: Number.isInteger(pref.bpm) && pref.bpm >= 45 && pref.bpm <= 220 ? pref.bpm : c.score.bpm,
     repeats: validChoruses(pref.repeats) ? pref.repeats : 1,
     section: c.sections[pref.section] ? Number(pref.section) : -1,
@@ -129,7 +129,7 @@ export function bandPage(route = '') {
   const form = chart.sections
     .map((s, i) => option(i, s.name + ' · ' + s.firstBar + '–' + s.lastBar, settings.section))
     .join('');
-  const tools = `<div class="band-page-actions">${link('sets', 'Set lists', 'button secondary', 'paths')}${link('lesson/' + chart.id, 'Open full lesson', 'text-link', 'book')}${tuneQuizLink(chart.id, rehearsal)}</div>`;
+  const tools = `<div class="band-page-actions">${chart.edition ? link('arranger/' + chart.id, 'Arranging Studio', 'text-link', 'piano') : ''}${link('sets', 'Set lists', 'button secondary', 'paths')}${link('lesson/' + chart.id, 'Open full lesson', 'text-link', 'book')}${tuneQuizLink(chart.id, rehearsal)}</div>`;
   const credit = chart.edition
     ? `<a class="band-credit" href="${esc(chart.edition.url)}" target="_blank" rel="noopener noreferrer">${esc(chart.edition.label)}</a>`
     : '';

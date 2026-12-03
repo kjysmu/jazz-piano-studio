@@ -58,6 +58,26 @@ function textAlternative(score) {
 function paper(id) {
   return `<div class="score-paper" data-score-paper="${esc(id)}" role="group" aria-label="Staff notation"></div>`;
 }
+export async function printStaff(el, score) {
+  const abcjs = await engraver();
+  const { abc } = notate(score, { width: 880, labels: true });
+  abcjs.renderAbc(el, abc, {
+    oneSvgPerLine: true,
+    responsive: 'resize',
+    staffwidth: 845,
+    format: { stretchlast: 1, sysstaffsep: 45 },
+    foregroundColor: '#171311',
+  });
+  // Keep the engraver's cross-system ties, but let the browser paginate between systems.
+  const lines = Array.from(el.querySelectorAll('svg'), (svg) => {
+    const row = document.createElement('div');
+    svg.style.cssText = 'display:block;position:static;width:100%;height:auto';
+    row.append(svg);
+    return row;
+  });
+  el.removeAttribute('style');
+  el.replaceChildren(...lines);
+}
 export function progressionStaff(score) {
   entries.set('progression', { score, labels: true, external: true });
   return `<div class="progression-score" data-score-id="progression">${paper('progression')}</div>`;
@@ -340,6 +360,13 @@ export function scoreClick(target) {
   const panel = target.closest('[data-score-id]');
   if (!panel) return false;
   const id = panel.dataset.scoreId;
+  const select = entries.get(id)?.onSelect;
+  if (select) {
+    const note = target.closest('[data-score-event]');
+    if (!note) return false;
+    select(Number(note.dataset.scoreEvent));
+    return true;
+  }
   if (entries.get(id)?.external) return false;
   const control = target.closest('[data-score-action]');
   if (control?.dataset.scoreAction === 'compare') {
@@ -479,7 +506,10 @@ async function drawPaper(el) {
       if (!focusEvents.has(range.event)) {
         svgEl.setAttribute('tabindex', focusEvents.size ? '-1' : '0');
         svgEl.setAttribute('role', 'button');
-        svgEl.setAttribute('aria-label', 'Play from ' + eventText(score.events[range.event], score.key));
+        svgEl.setAttribute(
+          'aria-label',
+          (entry.onSelect ? 'Edit at ' : 'Play from ') + eventText(score.events[range.event], score.key),
+        );
         focusEvents.add(range.event);
       }
     }
@@ -490,6 +520,7 @@ async function drawPaper(el) {
         'The staff shows the nearest sixteenth notes. Playback keeps the performed timing.';
       el.after(note);
     }
+    entry.onDraw?.();
     if (active?.id === id) highlightScore(id, active.index);
   } catch (error) {
     delete el.dataset.width;

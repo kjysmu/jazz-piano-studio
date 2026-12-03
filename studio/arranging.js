@@ -21,6 +21,8 @@ export function arrangingPage() {
   const { done } = getStats();
   const quiz = setMode({ lesson: studies.map((l) => l.id), format: 'takes' }, 10);
   return `${pageHead('Arranging standards', 'Take eight bars from each standard. Play the lead sheet, then hear three ways to arrange the same melody at the piano.', link('quiz/' + quiz, 'Take a listening quiz', 'button secondary', 'headphones'))}
+    <a class="notation-entry" href="#/arranger"><span class="notation-emblem">${icon('piano', 24)}</span><span><strong>Interactive Arranging Studio</strong><small>Edit voicings, substitute chords and play full refrains in all 12 keys with bass and drums.</small></span><span class="notation-start">Open studio</span></a>
+    <div class="actions" style="margin:12px 0 22px">${link('catalog/standards', 'Full standard lessons', 'text-link', 'book')}${link('sets/standards', 'Play the standards set', 'text-link', 'bandstand')}</div>
     <details class="panel arrange-method"><summary>How to arrange an unfamiliar lead sheet</summary>
       <ol class="drill">
         <li>Sing the melody and mark breaths, pickups and tied notes. Play just the top line with a steady pulse. Circle the notes that last long enough for harmony to move underneath.</li>

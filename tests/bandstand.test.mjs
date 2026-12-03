@@ -11,7 +11,7 @@ import {
 import { passage } from '../studio/score-model.js';
 
 test('all band charts match their written chord attacks, bar lengths and section boundaries', () => {
-  assert.equal(charts.length, 20);
+  assert.equal(charts.length, 32);
   assert.equal(new Set(charts.map((c) => c.id)).size, charts.length);
   for (const chart of charts) {
     const { first, last } = rangeFor(chart, -1);
@@ -32,7 +32,8 @@ test('all band charts match their written chord attacks, bar lengths and section
       const at = beat;
       attacks.add(Math.round(at * 24));
       beat += e.beats;
-      return e.label ? [[at, e.label.replaceAll('#', '♯').replaceAll('b', '♭')]] : [];
+      const label = e.chord || e.label;
+      return label ? [[at, label.replaceAll('#', '♯').replaceAll('b', '♭')]] : [];
     });
     assert.deepEqual(
       changes

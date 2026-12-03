@@ -1,4 +1,5 @@
 import { hit, example } from './score-study.js';
+import { fullLessons, standardSources } from './full-standards.js';
 import { arrangements, arrangementSources } from './arrangements.js';
 import { advancedPerformanceStudies } from './advanced-performance-studies.js';
 import { advancedHarmonyStudies } from './advanced-harmony-studies.js';
@@ -51,7 +52,7 @@ export const sources = [
   { id: "miles-modal", type: "web", title: "Kind of Blue", author: "Miles Davis Official Site", detail: "Listen to So What and follow the shift in tonal center during the chorus.", url: "https://www.milesdavis.com/albums/kind-of-blue/" },
   { id: "jazz-elements", type: "web", title: "The Elements of Jazz", author: "Jazz in America · Herbie Hancock Institute of Jazz", detail: "The student handout defines a chorus, head, vamp and common song forms and discusses musical conversation.", url: "https://www.jazzinamerica.org/pdf/11/handout2.pdf" },
   ...workshopTheorySources, ...workshopPerformanceSources, ...workshopLanguageSources, ...sessionTechniqueSources, ...sessionBandstandSources,
-  avalonSource, billBaileySource, ...masterHarmonySources, ...masterTimeSources, ...masterLanguageSources, ...arrangementSources
+  avalonSource, billBaileySource, ...masterHarmonySources, ...masterTimeSources, ...masterLanguageSources, ...arrangementSources, ...standardSources
 ];
 
 const curriculum = [
@@ -689,6 +690,7 @@ const collections = [
   { id: 'bandstand', title: 'Set repertoire', items: [...setSwing, ...setLyrical, ...setGrooves, avalonLesson, billBaileyLesson], flags: { setTune: true } },
   { id: 'advanced', title: 'Advanced piano studies', items: [...masterHarmony, ...masterTime, ...masterLanguage] },
   { id: 'arranging', title: 'Arranging standards', items: arrangements },
+  { id: 'standards', title: 'Full standards', items: fullLessons, flags: { setTune: true } },
 ];
 export const collectionTitles = Object.fromEntries(collections.map(({ id, title }) => [id, title]));
 export const lessons = tracks.flatMap(track =>

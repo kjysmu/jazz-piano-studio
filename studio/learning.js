@@ -1,4 +1,5 @@
 import { scoreCard } from './score-view.js';
+import { editorFor } from './arranger-library.js';
 import { arrangementPanel } from './arranging.js';
 import { pianoSkills } from './content/piano-exercises.js';
 import { pianoActivity, pianoProgress, pianoRoute } from './piano-room.js';
@@ -133,7 +134,7 @@ function performanceSyllabus(done) {
       .join('')}</div></section>`;
 }
 function arrangingLink() {
-  return `<a class="notation-entry" href="#/arranging"><span class="notation-emblem">${icon('note', 24)}</span><span><strong>Arranging standards</strong><small>Turn eight bars of a lead sheet into three piano arrangements. Compare the scores and explore each voicing.</small></span><span class="notation-start">Choose a tune</span></a>`;
+  return `<a class="notation-entry" href="#/arranger"><span class="notation-emblem">${icon('piano', 24)}</span><span><strong>Interactive Arranging Studio</strong><small>Build voicings and change the harmony of a full standard. Hear it in any key with bass and drums.</small></span><span class="notation-start">Open studio</span></a><a class="notation-entry" href="#/arranging"><span class="notation-emblem">${icon('note', 24)}</span><span><strong>Arranging standards</strong><small>Turn eight bars of a lead sheet into three piano arrangements. Compare the scores and explore each voicing.</small></span><span class="notation-start">Choose a tune</span></a>`;
 }
 export function pathsPage() {
   const { done } = getStats();
@@ -197,6 +198,7 @@ export function lessonPage(id) {
       .join(
         '',
       )}${band ? link('bandstand/' + id, 'Play with the band', 'lesson-band', 'bandstand') : ''}${l.bandLesson ? link('bandstand/' + l.bandLesson, 'Full Bandstand chart', 'lesson-band', 'bandstand') : ''}${relatedArrangement ? link('lesson/' + relatedArrangement.id, 'Arrange this tune', 'lesson-band', 'note') : ''}</nav><div class="lesson-reading" id="lesson-music" tabindex="-1">
+    ${editorFor(id) ? `<div class="actions" style="margin-bottom:18px">${link('arranger/' + editorFor(id), 'Open in Arranging Studio', 'button secondary', 'piano')}${l.versions && editorFor(id) !== id ? link('arranger/' + id, 'Edit this excerpt', 'text-link') : ''}${l.study ? link('lesson/' + l.study, 'Eight-bar workshop', 'text-link') : ''}</div>` : ''}
     ${l.versions ? arrangementPanel(l) : scoreCard('lesson-' + l.id, l.example, { kind: 'lesson', title: l.example.title, description: l.example.description })}
     <div class="lesson-score-links"><a class="text-link" data-open-quiz="${esc(scoreQuiz)}" href="#/quiz/${esc(scoreQuiz)}">Practice reading this ${l.versions ? 'tune' : 'score'}</a>${takeQuiz ? `<a class="text-link" href="#/quiz/${esc(takeQuiz)}" data-open-quiz="${esc(takeQuiz)}">Compare piano takes</a>` : ''}${pianoSkill ? link(pianoRoute(pianoSkill), 'Play a related keyboard exercise', 'text-link') : ''}${l.id === 'grand-staff-landmarks' ? '' : link('lesson/grand-staff-landmarks', 'How to read the grand staff', 'text-link')}</div>
     ${l.versions ? '<h2 class="arrange-apply">Arrange your own chorus</h2>' : ''}<div class="prose">${l.explanation.map((s) => `<p>${esc(s)}</p>`).join('')}</div></div>

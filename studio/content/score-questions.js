@@ -1220,5 +1220,5 @@ const pathNumbers = new Map();
 export const scoreQuestions = lessons.flatMap((lesson) => {
   const number = (pathNumbers.get(lesson.track) || 0) + 1;
   pathNumbers.set(lesson.track, number);
-  return lesson.versions ? arrangementQuestions(lesson) : makeStudy(lesson, number);
+  return lesson.versions || lesson.editions ? arrangementQuestions(lesson) : makeStudy(lesson, number);
 });

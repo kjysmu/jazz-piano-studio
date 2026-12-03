@@ -1,5 +1,12 @@
 import { beginScoreLayout, attachScores, leaveScores, scoreClick, scoreRate } from './score-view.js';
 import { tracks } from './content/curriculum.js';
+import {
+  arrangerPage,
+  attachArranger,
+  leaveArranger,
+  arrangerChange,
+  arrangerAction,
+} from './arranger.js';
 import { arrangingPage, arrangementAction, changeMoment } from './arranging.js';
 import { icon, esc, brand, openDialog, toast } from './ui.js';
 import {
@@ -66,6 +73,7 @@ const nav = [
   ['overview', 'overview', 'Overview'],
   ['paths', 'paths', 'Learning paths'],
   ['arranging', 'note', 'Arranging standards'],
+  ['arranger', 'piano', 'Arranging Studio'],
   ['quizzes', 'quiz', 'Quiz room'],
   ['practice', 'piano', 'Practice room'],
   ['bandstand', 'bandstand', 'The bandstand'],
@@ -75,6 +83,7 @@ const names = {
   overview: 'Overview',
   paths: 'Learning paths',
   arranging: 'Arranging standards',
+  arranger: 'Arranging Studio',
   path: 'Learning paths',
   lesson: 'Learning paths',
   quizzes: 'Quiz room',
@@ -150,6 +159,7 @@ function drawContent() {
   const views = {
     overview,
     arranging: arrangingPage,
+    arranger: () => arrangerPage(id),
     paths: pathsPage,
     path: () => pathPage(id),
     lesson: () => lessonPage(id),
@@ -166,6 +176,7 @@ function drawContent() {
   beginScoreLayout();
   main.innerHTML = (Object.hasOwn(views, page) ? views[page] : missingPage)();
   attachScores();
+  if (page === 'arranger') attachArranger();
   if (page === 'library') updateLibrary();
   if (page === 'lesson') {
     const list = main.querySelector('.syllabus ol');
@@ -194,6 +205,7 @@ function menu(open) {
 }
 function navigate(focus = true) {
   if (mobileOpen) menu(false);
+  if (route.page === 'arranger') leaveArranger();
   if (route.page === 'bandstand') leaveBand();
   stopPractice();
   leaveScores();
@@ -276,6 +288,10 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
+  if (a.startsWith('ar-')) {
+    arrangerAction(a.slice(3), el);
+    return;
+  }
   if (a.startsWith('arrange-')) {
     arrangementAction(el, route.id, drawContent);
     return;
@@ -399,6 +415,10 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.ar) {
+    arrangerChange(el);
+    return;
+  }
   if (el.dataset.arrangeMoment) {
     changeMoment(el);
     return;

@@ -64,8 +64,11 @@ function alternatives(items, target, key, offset) {
 
 export function arrangementQuestions(lesson) {
   const result = [];
-  const versions = lesson.versions;
-  const bars = Array.from({ length: 8 }, (_, i) => i + 1);
+  const versions = lesson.versions || lesson.editions;
+  const first = 1 + (lesson.example.band?.introBars || 0);
+  const length = lesson.example.band?.bars.length || 8;
+  const bars = Array.from({ length: length - first + 1 }, (_, i) => first + i);
+  const prompts = Array.from({ length: 8 }, (_, i) => bars[Math.floor((i * bars.length) / 8)]);
   const bassKey = (score) => JSON.stringify(score.events.map((e) => [e.notes, e.beats]));
   const bass = [];
   const seen = new Set();
@@ -118,11 +121,11 @@ export function arrangementQuestions(lesson) {
       check.explanation,
     );
   }
-  for (const bar of bars) {
-    const version = versions[1 + ((bar - 1) % 3)];
+  for (const [index, bar] of prompts.entries()) {
+    const version = versions[1 + (index % 3)];
     const lead = excerpt(versions[0].score, bar);
     const settings = bars.map((n) => excerpt(version.score, n));
-    const options = alternatives(settings, settings[bar - 1], lineKey, bar + 1);
+    const options = alternatives(settings, settings[bar - first], lineKey, bar + 1);
     const names = options.map((s) => describe(melody(s)));
     add(
       'arrange-follow-melody',
@@ -140,7 +143,7 @@ export function arrangementQuestions(lesson) {
     );
 
     // Vary the source texture and keep the four bass choices distinct by sound.
-    const target = bass[Math.floor(((bar - 1) * bass.length) / bars.length)];
+    const target = bass[Math.floor((index * bass.length) / prompts.length)];
     const choices = alternatives(bass, target, bassKey, bar * 5);
     add(
       'arrange-hear-bass',
@@ -155,7 +158,20 @@ export function arrangementQuestions(lesson) {
       choices,
     );
   }
-  for (const [i, first] of [1, 3, 5, 7].entries()) {
+  // Find a two-bar window where the performance differs audibly from every example.
+  const windows = prompts
+    .filter((_, i) => i % 2 === 0)
+    .map((start) => {
+      if (!lesson.editions) return start;
+      for (let n = 0; n < bars.length; n++) {
+        const bar = bars[(start - first + n) % bars.length];
+        if (bar === length) continue;
+        const lines = versions.map((v) => bassKey(leftStaff(excerpt(v.score, bar, bar + 1))));
+        if (new Set(lines).size === 4) return bar;
+      }
+      throw Error('No distinct comparison for ' + lesson.id);
+    });
+  for (const [i, first] of windows.entries()) {
     const version = versions[[2, 3, 1, 3][i]];
     const target = excerpt(version.score, first, first + 1);
     const others = versions.filter((v) => v !== version);
