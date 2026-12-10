@@ -273,7 +273,7 @@ function refreshArrangement(id) {
 function box(id) {
   return document.querySelector('[data-score-id="' + CSS.escape(id) + '"]');
 }
-export function highlightScore(id, index) {
+export function highlightScore(id, index, onlyBar = null) {
   const panel = box(id);
   if (!panel) return;
   for (const el of panel.querySelectorAll('.score-current')) el.classList.remove('score-current');
@@ -286,6 +286,7 @@ export function highlightScore(id, index) {
     )
       continue;
     const bar = Number(el.dataset.scoreBar);
+    if (onlyBar !== null && bar !== onlyBar) continue;
     if (!selection || (bar >= selection.start && bar < selection.start + selection.count))
       el.classList.add('score-current');
   }
@@ -364,7 +365,7 @@ export function scoreClick(target) {
   if (select) {
     const note = target.closest('[data-score-event]');
     if (!note) return false;
-    select(Number(note.dataset.scoreEvent));
+    select(Number(note.dataset.scoreEvent), Number(note.dataset.scoreBar));
     return true;
   }
   if (entries.get(id)?.external) return false;
@@ -503,14 +504,16 @@ async function drawPaper(el) {
       }))
         rect.setAttribute(attr, value);
       svgEl.prepend(rect);
-      if (!focusEvents.has(range.event)) {
+      const focusKey = entry.onSelect ? range.bar + '/' + range.event : range.event;
+      if (!focusEvents.has(focusKey)) {
         svgEl.setAttribute('tabindex', focusEvents.size ? '-1' : '0');
         svgEl.setAttribute('role', 'button');
         svgEl.setAttribute(
           'aria-label',
-          (entry.onSelect ? 'Edit at ' : 'Play from ') + eventText(score.events[range.event], score.key),
+          (entry.onSelect ? 'Edit at ' : 'Play from ') + eventText(score.events[range.event], score.key) +
+            (entry.onSelect ? ' · Bar ' + ((score.startBar || 1) + range.bar) : ''),
         );
-        focusEvents.add(range.event);
+        focusEvents.add(focusKey);
       }
     }
     if (expressive && !el.nextElementSibling?.classList.contains('timing-note')) {

@@ -88,6 +88,8 @@ function valid(event) {
   if (event.type === 'take')
     return (
       validTempoAndLength(event) &&
+      (event.endBpm === undefined ||
+        (Number.isInteger(event.endBpm) && event.endBpm >= event.bpm && event.endBpm <= 220)) &&
       Number.isSafeInteger(event.first) &&
       event.first >= 1 &&
       Number.isSafeInteger(event.last) &&

@@ -3,12 +3,12 @@ import { compile, startingState, reharmonized, pretty } from './content/arranger
 import { charts, getChart, chartFor, scoreLine, usesPickup } from './band-arrangements.js';
 import { playBand, readyAudio } from './band-audio.js';
 import { noteName, primePiano, stopMetro, stopSequence, playSequence } from './audio.js';
-import { keyboard } from './practice.js';
+import { renderKeyboard, shortcutLabel } from './piano-keyboard.js';
 import { midiControls, refreshMidi } from './midi-input.js';
 import { updateEntryScore, highlightScore } from './score-view.js';
-import { esc, link, icon, toast } from './ui.js';
+import { esc, link, icon, plural, toast } from './ui.js';
 import { accountKey, addEvent } from './progress.js';
-import { targets, evaluate, summarize, advice } from './coach-model.js';
+import { targets, scoreSelection, passageKeyboardRange, evaluate, summarize, advice } from './coach-model.js';
 
 const $ = (id) => document.getElementById('coach-' + id);
 const tunes = [...library, ...charts.filter((c) => !library.some((t) => t.id === c.id))];
@@ -19,6 +19,10 @@ const written = (row, n) => {
 };
 const names = (ns, row) => ns.map((n) => written(row, n)).join(' · ');
 const number = (n) => Number(n.toFixed(2));
+const barLabel = ({ first, last }) =>
+  first === last ? 'bar ' + (first + 1) : 'bars ' + (first + 1) + '–' + (last + 1);
+// Existing history entries use the full range as their comparison key.
+const displayPassLabel = (label) => String(label).replace(/ · bars (\d+)–\1 · /, ' · bar $1 · ');
 const signed = (n) =>
   n === null ? '—' : n === 0 ? 'On time' : Math.abs(n) + ' ms ' + (n < 0 ? 'early' : 'late');
 const button = (action, label, primary = false, attrs = '') =>
@@ -60,9 +64,13 @@ let tune,
   groups,
   run,
   report,
+  drill,
   page,
+  pageBeats,
   selected,
-  base,
+  preview,
+  keyRange,
+  shortcutBase,
   bpm,
   hand = 'both',
   tolerance = 90,
@@ -110,6 +118,7 @@ function choose(request) {
 }
 export function coachPage(route = '') {
   leaveCoach();
+  drill = null;
   const [id, qs] = route.split('?'),
     params = new URLSearchParams(qs);
   tune =
@@ -125,12 +134,14 @@ export function coachPage(route = '') {
   return `<div class="mc" id="coach-root"><header class="mc-head"><div><span class="eyebrow accent">At the piano</span><h1>MIDI performance coach</h1><p>Learn the notes at your own pace, then play in time with the band.</p></div><div class="actions">${versions.draft ? link('arranger/' + tune.id, 'Arranging Studio', 'text-link', 'piano') : ''}${versions.band ? link('bandstand/' + tune.id, 'Bandstand', 'text-link', 'bandstand') : ''}</div></header>
  <section class="panel mc-settings"><fieldset id="coach-fields" aria-label="Practice settings"></fieldset>
  <div class="mc-input">${midiControls() || '<small>Web MIDI is unavailable here. Use the piano below or open this page in a browser with Web MIDI.</small>'}<span>Last key <b id="played-note">—</b></span></div></section>
- <div class="mc-grid"><section class="panel mc-music" data-score-id="coach"><div class="mc-line"><span class="eyebrow accent" id="coach-bars"></span><div class="actions">${button('prev', 'Previous')}${button('next', 'Next')}</div></div>
+ <div class="mc-grid"><section class="panel mc-music" data-score-id="coach" aria-label="Passage practice" tabindex="-1"><div class="mc-drill" id="coach-drill" hidden></div><div class="mc-line"><span class="eyebrow accent" id="coach-bars"></span><div class="actions">${button('prev', 'Previous')}${button('next', 'Next')}</div></div>
  <div class="mc-transport" id="coach-buttons"></div><p role="status" id="coach-status"></p>
  <div class="mc-meter"><i id="coach-fill"></i></div><div class="score-paper" id="coach-paper" data-score-paper="coach" aria-label="Practice score"></div>
- </section><aside class="panel mc-target"><span class="eyebrow" id="coach-position"></span><h2 id="coach-chord"></h2><div id="coach-stack" data-score-paper="coach-stack" class="score-paper"></div><div id="coach-notes"></div><p id="coach-hint"></p>${button('hear', 'Hear these notes', false, 'id="coach-hear"')}</aside></div>
+ </section><aside class="panel mc-target"><span class="eyebrow" id="coach-position"></span><h2 id="coach-chord"></h2><div id="coach-stack" data-score-paper="coach-stack" class="score-paper"></div><div id="coach-notes"></div><p id="coach-hint"></p><div class="actions">${button('hear', 'Hear these notes', false, 'id="coach-hear"')}${button('drill', 'Practice this bar', false, 'id="coach-isolate" hidden')}</div></aside></div>
  <section id="coach-review" hidden class="panel" tabindex="-1"></section>
- <section class="panel mc-piano" id="coach-keys"><div class="mc-line"><h2>Practice keyboard</h2><div class="actions">${button('down', '− Octave')}${button('up', '+ Octave')}</div></div><div id="coach-keyboard"></div><p>Play a connected keyboard, tap the keys, or use the letters shown. Middle C is C4. In Step practice you can enter a chord one note at a time.</p></section>
+ <section class="panel mc-piano" id="coach-keys"><div class="mc-line"><h2>Practice keyboard</h2><div class="mc-key-legend"><span id="coach-key-target"><i aria-hidden="true">●</i> To play</span><span id="coach-key-found"><i aria-hidden="true">✓</i> Found</span></div></div>
+ <div id="coach-keyboard"></div><div class="mc-line mc-key-controls"><span>Computer keys <b id="coach-key-range"></b></span><div class="actions">${button('down', '− Octave', false, 'id="coach-down" aria-label="Move computer keys down an octave"')}${button('up', '+ Octave', false, 'id="coach-up" aria-label="Move computer keys up an octave"')}${button('fit', 'Reset range', false, 'id="coach-fit"')}</div></div>
+ <p>Tap the piano or type the shortcuts shown. The octave buttons move the shortcuts. In Step practice you can enter a chord one note at a time.</p></section>
  <section class="panel"><h2>Recent passes</h2><div id="coach-history"></div></section>
  <details class="panel mc-info"><summary>How the coach listens</summary><p>Play the written pitches in their written octaves. Select the part you are playing. The coach checks key attacks, including repeated notes, and skips tied continuations. When you start inside a tie, play the note once. Keep your own time in Step practice. The next shape appears after you find all its notes.</p><p>In a timed take, wait for the count. A pickup gets a separate count before its own bar. Notes are matched to the piano guide’s clock even when the guide is muted. Notes far from their cue can count as both a miss and an extra. Note accuracy divides correct attacks by expected attacks plus extras. Timing measures matched attacks inside your selected window. A complete chord lands together when the keys arrive within 75 ms.</p><p>This is a score-reading exercise. Intentional rolls, substitutions and expressive delays can lower the result. The coach does not grade dynamics, pedaling, release length or improvisation. Edit the score first to practice a different voicing.</p><p>Use wired audio when possible. If you consistently measure 60 ms late while playing with the click, try a timing offset of +60 ms. Positive values subtract delay. MIDI permission is requested only when you connect. Raw notes stay in memory. Recent summaries stay in this browser for the current profile. Only minutes you explicitly log enter your regular progress.</p></details></div>`;
 }
@@ -221,7 +232,60 @@ export function coachChange(el) {
     save(store('offset'), offset);
     return;
   }
+  if (drill && (k === 'version' || range.first !== drill.bar || range.last !== drill.bar)) drill = null;
   reset();
+}
+function practiceSettings() {
+  return { range: { ...range }, hand, bpm, tolerance, bass, drums, guide };
+}
+function restoreSettings(settings) {
+  ({ hand, bpm, tolerance, bass, drums, guide } = settings);
+  range = { ...settings.range };
+}
+function focusMusic() {
+  const music = $('paper').closest('section');
+  music.focus({ preventScroll: true });
+  music.scrollIntoView({ block: 'start' });
+}
+function practiceBar(bar, fromReview) {
+  if (run || drill || !Number.isInteger(bar) || bar < range.first || bar > range.last) return;
+  if (report) {
+    report.minutes = $('minutes').value;
+    report.moreBarsOpen = $('more-bars')?.open;
+    report.attacksOpen = $('attack-list').open;
+  }
+  const settings = fromReview && report ? report.settings : practiceSettings();
+  drill = { bar, settings, selected, preview, shortcutBase, report, fromReview };
+  restoreSettings(settings);
+  range = { first: bar, last: bar };
+  reset();
+  if (groups.length) void start('step');
+  focusMusic();
+}
+function returnToPassage(retry) {
+  if (!drill) return;
+  const origin = drill;
+  cancel();
+  drill = null;
+  restoreSettings(origin.settings);
+  reset();
+  if (shortcutBase !== origin.shortcutBase) {
+    shortcutBase = origin.shortcutBase;
+    keys();
+  }
+  if (retry && origin.report) {
+    void start(origin.report.result.tolerance === null ? 'step' : 'timed');
+    focusMusic();
+    return;
+  }
+  show(origin.selected, origin.preview);
+  report = origin.report;
+  status('Back to ' + barLabel(range) + ' at ' + bpm + ' BPM.');
+  if (report) drawReport(false);
+  if (report && origin.fromReview) {
+    const choice = $('review').querySelector(`[data-action="coach-drill"][data-bar="${origin.bar}"]`);
+    (choice || $('review')).focus();
+  } else focusMusic();
 }
 function reset() {
   stopSequence();
@@ -234,8 +298,16 @@ function reset() {
   $('review').hidden = true;
   groups = targets(chart, range, hand);
   selected = 0;
+  preview = null;
   page = null;
-  base = Math.min(84, Math.max(24, 12 * Math.floor((groups[0]?.notes[0] || 48) / 12)));
+  keyRange = passageKeyboardRange(groups);
+  shortcutBase = keyRange.shortcutBase;
+  const banner = $('drill');
+  banner.hidden = !drill;
+  if (drill) {
+    const original = drill.settings;
+    banner.innerHTML = `<div><strong>Practicing bar ${drill.bar + 1}</strong><small>Original passage · ${barLabel(original.range)} · ${hands[original.hand]} · ${original.bpm} BPM</small></div>${button('return', drill.fromReview ? 'Back to results' : 'Back to passage')}`;
+  } else banner.replaceChildren();
   settings();
   keys();
   controls();
@@ -250,7 +322,23 @@ function status(s) {
   $('status').textContent = s;
 }
 function keys() {
-  $('keyboard').innerHTML = keyboard(base);
+  const first = Math.min(keyRange.first, Math.max(21, 12 * Math.floor(shortcutBase / 12)));
+  const last = Math.max(keyRange.last, Math.min(108, 12 * Math.ceil((shortcutBase + 24) / 12)));
+  const panel = $('keyboard');
+  const extent = first + '-' + last;
+  if (panel.dataset.extent !== extent) {
+    panel.innerHTML = renderKeyboard(first, { last, shortcutBase, wrap: true });
+    panel.dataset.extent = extent;
+  } else {
+    panel.firstElementChild.dataset.pianoBase = shortcutBase;
+    for (const key of panel.querySelectorAll('[data-note]'))
+      key.querySelector('.shortcut').textContent = shortcutLabel(Number(key.dataset.note), shortcutBase);
+  }
+  $('key-range').textContent = noteName(shortcutBase) + '–' + noteName(shortcutBase + 24);
+  $('down').disabled = shortcutBase <= 21;
+  $('up').disabled = shortcutBase >= 84;
+  $('fit').disabled = shortcutBase === keyRange.shortcutBase;
+  markKeys();
 }
 function controls() {
   $('fields').disabled = !!run;
@@ -261,60 +349,72 @@ function controls() {
       button('timed', 'Start timed take', true, groups.length ? '' : 'disabled');
   $('hear').disabled = !!run && run.mode !== 'step';
 }
-function paint() {
-  highlightScore(
-    'coach',
-    groups[selected]?.bar >= page && groups[selected]?.bar < page + lineSize
-      ? groups[selected].index - lineOffset()
-      : null,
-  );
+function currentTarget() {
+  return preview ? preview.target : groups[selected];
 }
-function lineOffset() {
-  return page === range.first ? 0 : scoreLine(chart, range.first, page - 1).events.length;
+function paint() {
+  const position = preview || groups[selected];
+  const onPage = position && position.bar >= page && position.bar < page + lineSize;
+  const index = onPage ? pageBeats.findLastIndex((beat) => beat <= position.beat + 1e-6) : null;
+  highlightScore('coach', index, onPage ? position.bar - page : null);
+}
+function selectBar(bar, beatInBar) {
+  const choice = scoreSelection(chart, range, hand, groups, bar, beatInBar);
+  show(choice.index, choice.preview);
 }
 function sheet(start) {
   page = start;
   const end = Math.min(page + lineSize - 1, range.last);
-  $('bars').textContent = 'Bars ' + (page + 1) + '–' + (end + 1) + ' of ' + chart.bars.length;
+  $('bars').textContent = barLabel({ first: page, last: end }) + ' of ' + chart.bars.length;
   for (const [k, off] of [
     ['prev', page <= range.first],
     ['next', end >= range.last],
   ])
     $('root').querySelector('[data-action=coach-' + k + ']').disabled = off || !!run;
-  const shift = lineOffset();
-  updateEntryScore($('paper'), scoreLine(chart, page, end), {
+  const line = scoreLine(chart, page, end);
+  let beat = (page - range.first) * chart.meter;
+  pageBeats = line.events.map((event) => {
+    const startBeat = beat;
+    beat += event.beats;
+    return startBeat;
+  });
+  updateEntryScore($('paper'), line, {
     labels: true,
     onDraw: paint,
-    onSelect: (i) => {
+    onSelect: (i, localBar) => {
       if (run) return;
-      const pos = groups.findIndex((g) => g.index >= i + shift);
-      if (pos >= 0) {
-        show(pos);
-        hear();
-      }
+      const bar = page + localBar;
+      selectBar(bar, Math.max(0, pageBeats[i] - (bar - range.first) * chart.meter));
+      if (currentTarget()) hear();
+      else stopSequence();
     },
   });
 }
-function show(i) {
+function show(i, inspection = null) {
   selected = i;
-  const g = groups[i];
-  const start = range.first + lineSize * Math.floor(((g?.bar ?? range.first) - range.first) / lineSize);
+  preview = inspection;
+  const g = currentTarget();
+  const bar = preview?.bar ?? g?.bar ?? range.first;
+  const pulse = preview?.pulse ?? g?.pulse ?? 1;
+  const start = range.first + lineSize * Math.floor((bar - range.first) / lineSize);
   if (page !== start) sheet(start);
   else paint();
-  $('fill').style.width = (groups.length ? (100 * i) / groups.length : 0) + '%';
-  $('position').textContent = g
-    ? 'Bar ' + (g.bar + 1) + ' · Beat ' + number(g.pulse) + ' · ' + (i + 1) + ' of ' + groups.length
-    : 'No notes';
-  const chords = chart.bars[g?.bar ?? range.first];
+  $('fill').style.width = (groups.length ? (100 * Math.max(0, i)) / groups.length : 0) + '%';
+  const location = 'Bar ' + (bar + 1) + ' · Beat ' + number(pulse);
+  $('position').textContent = preview
+    ? location + (g ? ' · Tied from the previous bar' : ' · Rest')
+    : g ? location + ' · ' + (i + 1) + ' of ' + groups.length : 'No notes';
+  const chords = chart.bars[bar];
   let pos = 0;
   $('chord').textContent = pretty(
     (
       chords.find((c) => {
         pos += c.beats;
-        return pos > (g?.pulse ?? 1) - 1 + 0.00001;
+        return pos > pulse - 1 + 0.00001;
       }) || chords[0]
     ).label,
   );
+  $('stack').hidden = !g;
   if (g)
     updateEntryScore(
       $('stack'),
@@ -331,7 +431,14 @@ function show(i) {
 }
 function chips() {
   const row = run?.mode === 'step' ? run.rows[selected] : null;
-  const g = groups[selected];
+  const g = currentTarget();
+  $('hear').disabled = !g || (!!run && run.mode !== 'step');
+  const isolate = $('isolate');
+  isolate.hidden = !!run || !!drill || !g || range.first === range.last;
+  if (!isolate.hidden) {
+    isolate.dataset.bar = g.bar;
+    isolate.textContent = 'Practice bar ' + (g.bar + 1);
+  }
   $('notes').innerHTML = (g?.notes || [])
     .map(
       (n, i) =>
@@ -339,11 +446,39 @@ function chips() {
     )
     .join('');
   $('hint').textContent = row
-    ? 'Find the highlighted shape. Green notes are complete.'
-    : 'Play these new attacks. Keep tied notes down.';
+    ? 'Play the marked keys in any order.'
+    : preview
+      ? g ? 'Keep these notes held in the passage. Play them once when starting this bar.' : 'This hand rests in this bar.'
+      : 'Play these new attacks. Keep tied notes down.';
+  markKeys();
+}
+function markKeys() {
+  const group = currentTarget();
+  const hits = run?.mode === 'step' ? run.rows[selected]?.hit : null;
+  for (const key of $('keyboard').querySelectorAll('[data-note]')) {
+    const midi = Number(key.dataset.note);
+    const target = group?.notes.includes(midi);
+    if (!target && !key.dataset.cue) continue;
+    if (target) {
+      const cue = hits?.some((hit) => hit.midi === midi) ? 'found' : 'target';
+      if (cue !== key.dataset.cue) {
+        key.dataset.cue = cue;
+        key.setAttribute('aria-describedby', 'coach-key-' + cue);
+      }
+    } else {
+      delete key.dataset.cue;
+      key.removeAttribute('aria-describedby');
+    }
+    const name = target ? written(group, midi) : noteName(midi);
+    const label = key.querySelector('.key-name');
+    if (label.textContent !== name) {
+      label.textContent = name;
+      key.setAttribute('aria-label', 'Play ' + name);
+    }
+  }
 }
 function hear() {
-  const g = groups[selected];
+  const g = currentTarget();
   if (!g) return;
   void playSequence({ bpm: 80, events: [{ beats: 1.5, notes: g.notes }] }).catch(() =>
     toast('Could not start piano audio.'),
@@ -365,6 +500,7 @@ function idle(message) {
   cancel();
   controls();
   sheet(page);
+  chips();
   status(message);
 }
 async function start(mode) {
@@ -497,7 +633,7 @@ function history() {
       ? entries
           .map(
             (x) =>
-              `<div class="mc-pass"><div><b>${esc(x.score)}</b><small>${esc(x.label)}</small></div><small>${esc(new Date(x.at).toLocaleString())}</small></div>`,
+              `<div class="mc-pass"><div><b>${esc(x.score)}</b><small>${esc(displayPassLabel(x.label))}</small></div><small>${esc(new Date(x.at).toLocaleString())}</small></div>`,
           )
           .join('')
       : '<p>Finish a pass to see your last eight results for this tune on this device.</p>';
@@ -506,8 +642,6 @@ function finish(r) {
   const timed = r.tolerance !== null,
     minutes = Math.min(240, Math.max(1, Math.round((performance.now() - run.start) / 60000)));
   idle(timed ? 'Take complete. Review the notes below.' : 'Pass complete. Try the same phrase in time.');
-  report = r;
-  $('fill').style.width = '100%';
   const label = setting() + ' · ' + (timed ? bpm + ' BPM · ±' + r.tolerance + ' ms' : 'Step practice');
   const score =
     r.accuracy +
@@ -538,15 +672,46 @@ function finish(r) {
     ].slice(0, 8),
   );
   history();
+  report = { result: r, settings: practiceSettings(), label, trend, saved, minutes, logged: false };
+  drawReport();
+}
+function barsToRevisit(bars) {
+  if (!bars.length || drill) return '';
+  const choices = (items) => items.map((bar) => {
+    const issues = [
+      bar.missing && plural(bar.missing, 'missing note'),
+      bar.extra && plural(bar.extra, 'extra note'),
+      bar.early && bar.early + ' early',
+      bar.late && bar.late + ' late',
+      bar.spread && plural(bar.spread, 'spread chord'),
+    ].filter(Boolean).join(' · ');
+    return `<button type="button" class="mc-bar-choice" data-action="coach-drill" data-bar="${bar.bar}"><strong>Practice bar ${bar.bar + 1}</strong><small>${issues}</small></button>`;
+  }).join('');
+  const more = bars.slice(3);
+  return `<section class="mc-revisit" aria-label="Bars to revisit"><h3>Bars to revisit</h3><p>Choose a bar for Step practice.</p><div class="mc-bar-list">${choices(bars.slice(0, 3))}</div>${more.length ? `<details id="coach-more-bars" ${report.moreBarsOpen ? 'open' : ''}><summary>${plural(more.length, 'more bar')}</summary><div class="mc-bar-list">${choices(more)}</div></details>` : ''}</section>`;
+}
+function drillReturnButton() {
+  if (!drill) return '';
+  const passage = barLabel(drill.settings.range);
+  if (!drill.report) return button('return', 'Back to ' + passage, true);
+  const label = drill.report.result.tolerance === null
+    ? 'Repeat steps for ' + passage
+    : 'Retry ' + passage + ' at ' + drill.settings.bpm + ' BPM';
+  return button('retry-passage', label, true);
+}
+function drawReport(moveFocus = true) {
+  const { result: r, label, trend, saved, minutes, logged, settings } = report;
+  const timed = r.tolerance !== null;
   const metric = (n, title, detail) =>
     `<div><small>${title}</small><strong>${n}</strong><small>${detail}</small></div>`;
   const timing = r.timing === null ? '—' : r.timing + '%';
+  $('fill').style.width = '100%';
   $('review').hidden = false;
   $('review').innerHTML =
-    `<span class="eyebrow accent">${timed ? 'Timed take' : 'Step practice'} · ${esc(tune.title)}</span><h2>${!r.hits && !r.extra ? 'No notes received' : r.weak === null ? 'Clean pass' : 'Your next practice target'}</h2><p>${esc(label)}</p>
+    `<span class="eyebrow accent">${timed ? 'Timed take' : 'Step practice'} · ${esc(tune.title)}</span><h2>${!r.hits && !r.extra ? 'No notes received' : r.weak === null ? 'Clean pass' : 'Your next practice target'}</h2><p>${esc(displayPassLabel(label))}</p>
  <div class="mc-metrics">${metric(r.accuracy + '%', 'Notes', r.expected - r.hits + ' missing · ' + r.extra + ' extra')}${metric(r.clean + '/' + r.rows.length, 'Clean attacks', r.hits + ' of ' + r.expected + ' notes found')}${r.chords ? metric(r.together + '/' + r.chords, timed ? 'Chords together' : 'Exact shapes', timed ? 'All notes within 75 ms' : 'No extra keys') : ''}${timed ? metric(timing, 'On time', 'Within ±' + r.tolerance + ' ms') + metric(signed(r.offset), 'Median placement', r.absolute === null ? 'No matched notes' : r.absolute + ' ms median absolute error') : ''}</div>
- ${trend ? '<p>' + esc(trend) + '</p>' : ''}<p class="mc-advice">${esc(advice(r, bpm))}</p><div class="actions">${r.weak !== null ? button('drill', 'Practice bar ' + (r.weak + 1), true, `data-bar="${r.weak}"`) : ''}${button('again', timed ? 'Retry timed take' : 'Repeat steps')}${button('slow', 'Try 15% slower')}</div>
- <details open><summary>Attack by attack</summary><div class="mc-breakdown">${r.rows
+ ${trend ? '<p>' + esc(trend) + '</p>' : ''}<p class="mc-advice">${esc(advice(r, settings.bpm))}</p>${barsToRevisit(r.problemBars)}<div class="actions">${drillReturnButton()}${drill && !timed ? button('timed', 'Play this bar in time') : ''}${button('again', timed ? 'Retry timed take' : 'Repeat steps')}${button('slow', 'Try 15% slower', false, bpm <= 45 ? 'disabled' : '')}</div>
+ <details id="coach-attack-list" ${report.attacksOpen === false ? '' : 'open'}><summary>Attack by attack</summary><div class="mc-breakdown">${r.rows
    .map((row, i) => {
      const issues = [
        row.missing.length ? 'Missing ' + names(row.missing, row) : '',
@@ -560,12 +725,17 @@ function finish(r) {
    })
    .join('')}</div></details>
  <p>${saved ? 'Summary saved on this device.' : 'Local history unavailable.'} Select a beat above to see and hear its written notes.</p>
- <div class="mc-mix"><label>Practice minutes<input type="number" id="coach-minutes" min="1" max="240" value="${minutes}"></label>${button('log', 'Add to My progress')}</div>`;
-  $('review').focus({ preventScroll: true });
-  $('review').scrollIntoView({ block: 'nearest' });
+ <div class="mc-mix"><label>Practice minutes<input type="number" id="coach-minutes" min="1" max="240" value="${esc(minutes)}" ${logged ? 'disabled' : ''}></label>${button('log', logged ? 'Added to My progress' : 'Add to My progress', false, logged ? 'disabled' : '')}</div>`;
+  if (moveFocus) {
+    $('review').focus({ preventScroll: true });
+    $('review').scrollIntoView({ block: 'start' });
+  }
 }
 export function coachAction(action, el) {
-  const focus = () => $('paper').closest('section').scrollIntoView({ block: 'start' });
+  if (action === 'return' || action === 'retry-passage') {
+    returnToPassage(action === 'retry-passage');
+    return;
+  }
   if (action === 'stop') {
     idle('Stopped. This pass was not scored.');
     return;
@@ -574,8 +744,10 @@ export function coachAction(action, el) {
     hear();
     return;
   }
-  if (action === 'up' || action === 'down') {
-    base = Math.min(84, Math.max(24, base + (action === 'up' ? 12 : -12)));
+  if (['up', 'down', 'fit'].includes(action)) {
+    shortcutBase = action === 'fit'
+      ? keyRange.shortcutBase
+      : Math.min(84, Math.max(21, shortcutBase + (action === 'up' ? 12 : -12)));
     keys();
     return;
   }
@@ -585,44 +757,45 @@ export function coachAction(action, el) {
     if (next < range.first || next > range.last) return;
     const i = groups.findIndex((g) => g.bar >= next && g.bar < next + lineSize);
     if (i >= 0) show(i);
-    else sheet(next);
+    else selectBar(next, 0);
     return;
   }
   if (action === 'review' && report) {
     show(+el.dataset.index);
     hear();
-    focus();
+    focusMusic();
     return;
   }
   if (action === 'drill') {
-    range = { first: +el.dataset.bar, last: +el.dataset.bar };
-    reset();
-    focus();
+    practiceBar(Number(el.dataset.bar), !!el.closest('#coach-review'));
     return;
   }
   if (action === 'slow') {
     bpm = Math.max(45, Math.round(bpm * 0.85));
     reset();
-    focus();
+    focusMusic();
     return;
   }
   if (action === 'log') {
+    if (!report || report.logged) return;
     const minutes = Number($('minutes').value);
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
       toast('Enter 1 to 240 minutes.');
       return;
     }
     addEvent('practice', tune.id, { minutes });
+    report.minutes = minutes;
+    report.logged = true;
+    $('minutes').disabled = true;
     el.disabled = true;
     el.textContent = 'Added to My progress';
     return;
   }
-  if (action === 'again') {
-    action = report.tolerance === null ? 'step' : 'timed';
-    focus();
+  if (action === 'again' && report) {
+    action = report.result.tolerance === null ? 'step' : 'timed';
   }
   if (['step', 'timed', 'listen'].includes(action)) {
     void start(action);
-    focus();
+    focusMusic();
   }
 }

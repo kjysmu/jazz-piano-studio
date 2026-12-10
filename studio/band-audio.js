@@ -1,5 +1,6 @@
 import { audioGraph, pianoVoice, primePiano } from './audio.js';
-import { bandPlan } from './band-arrangements.js';
+import { bandPlan, usesPickup } from './band-arrangements.js';
+import { chorusTimeline } from './band-tempo.js';
 
 const noiseBuffers = new WeakMap();
 function noise(context) {
@@ -24,17 +25,17 @@ const percussion = {
   hat: ['highpass', 6800, 0, 0.072, 0.16],
   ride: ['highpass', 4100, 0, 0.26, 0.14],
 };
-function sound(ac, bus, e, at, beat) {
+function sound(ac, bus, e, at, noteSeconds) {
   if (e.type === 'piano') {
     const level = e.level ?? 0.84 / Math.max(1, Math.sqrt(e.notes.length) * 0.68);
-    for (const note of e.notes) pianoVoice(note, at, e.length * beat * 0.95, level, bus);
+    for (const note of e.notes) pianoVoice(note, at, noteSeconds * 0.95, level, bus);
     return;
   }
   const amp = ac.createGain();
   let node, filter, stopAt;
   if (e.type === 'bass') {
     const hz = 440 * 2 ** ((e.note - 69) / 12),
-      duration = Math.min(2, e.length * beat);
+      duration = Math.min(2, noteSeconds);
     node = ac.createOscillator();
     node.type = 'triangle';
     node.frequency.value = hz;
@@ -93,13 +94,22 @@ export function playBand(
   range,
   bpm,
   choruses,
-  { onPosition, onFinish, guide = 'off', mix, loop = false, countIn = true, countBeforePickup = false },
+  {
+    onPosition,
+    onFinish,
+    guide = 'off',
+    mix,
+    loop = false,
+    countIn = true,
+    countBeforePickup = false,
+    tempoStep = 0,
+    tempoCap = 220,
+  },
 ) {
   const { context: ac, output } = graph,
-    beat = 60 / bpm,
-    plan = bandPlan(chart, range, choruses, guide, mix);
-  const extra =
-    countBeforePickup && chart.pickupBar && range.first === 0 && range.last > 0 ? chart.meter : 0;
+    plan = bandPlan(chart, range, choruses, guide, mix),
+    timeline = chorusTimeline(bpm, plan.beats / choruses, choruses, tempoStep, tempoCap);
+  const extra = countBeforePickup && usesPickup(chart, range) ? chart.meter : 0;
   const leadIn =
     extra + (countIn || plan.items.some((e) => e.type === 'piano' && e.beat < 0) ? chart.meter : 0);
   const first = plan.items.filter((e) => countIn || e.type !== 'count');
@@ -124,24 +134,38 @@ export function playBand(
   const bus = ac.createGain();
   bus.gain.value = 0.82;
   bus.connect(output);
-  const downbeat = ac.currentTime + 0.09 + leadIn * beat;
+  const downbeat = ac.currentTime + 0.09 + (leadIn * 60) / bpm;
   let index = 0,
     lastTick,
-    closed = false,
+    stoppedAt,
     timer;
-  const elapsed = () => (ac.currentTime - downbeat) / beat;
-  const position = () => (loop ? elapsed() % plan.beats : Math.min(plan.beats, elapsed()));
+  function elapsed() {
+    const seconds = (stoppedAt ?? ac.currentTime) - downbeat;
+    return loop && seconds >= 0
+      ? seconds % timeline.totalSeconds
+      : Math.min(seconds, timeline.totalSeconds);
+  }
+  function positionAt(seconds) {
+    return seconds >= timeline.totalSeconds ? plan.beats : timeline.beatAt(seconds);
+  }
+  function secondsAt(beat) {
+    if (!loop || beat < plan.beats) return timeline.secondsAt(beat);
+    return (
+      Math.floor(beat / plan.beats) * timeline.totalSeconds + timeline.secondsAt(beat % plan.beats)
+    );
+  }
   function stop() {
-    if (closed) return;
-    closed = true;
+    if (stoppedAt !== undefined) return;
+    stoppedAt = ac.currentTime;
     clearInterval(timer);
     bus.gain.cancelScheduledValues(ac.currentTime);
     bus.gain.setTargetAtTime(0.0001, ac.currentTime, 0.006);
     setTimeout(() => bus.disconnect(), 55);
   }
   function tick() {
-    if (closed) return;
-    const now = position();
+    if (stoppedAt !== undefined) return;
+    const seconds = elapsed();
+    const now = positionAt(seconds);
     while (true) {
       if (index === queue.length) {
         if (!loop || !cycle.length) break;
@@ -150,15 +174,20 @@ export function playBand(
         index = 0;
       }
       const e = queue[index],
-        at = downbeat + (offset + e.beat) * beat;
+        beat = offset + e.beat,
+        start = secondsAt(beat),
+        at = downbeat + start;
       if (at >= ac.currentTime + 0.16) break;
       index++;
-      if (at >= ac.currentTime - 0.025) sound(ac, bus, e, Math.max(ac.currentTime, at), beat);
+      if (at >= ac.currentTime - 0.025) {
+        const length = e.length ? secondsAt(beat + e.length) - start : 0;
+        sound(ac, bus, e, Math.max(ac.currentTime, at), length);
+      }
     }
     const quant = Math.max(-chart.meter - extra, Math.floor(now * 4) / 4);
     if (quant !== lastTick) {
       lastTick = quant;
-      onPosition(quant);
+      onPosition(quant, Math.max(0, seconds));
     }
     if (!loop && now >= plan.beats) {
       stop();
@@ -167,7 +196,13 @@ export function playBand(
   }
   timer = setInterval(tick, 28);
   tick();
-  return { stop, position, downbeat, beats: plan.beats, seconds: () => Math.max(0, position() * beat) };
+  return {
+    stop,
+    position: () => positionAt(elapsed()),
+    downbeat,
+    beats: plan.beats,
+    seconds: () => Math.max(0, elapsed()),
+  };
 }
 
 export const canRecord = () =>

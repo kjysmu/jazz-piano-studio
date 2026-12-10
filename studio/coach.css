@@ -170,8 +170,94 @@
   background: var(--sage);
   transition: width 0.12s;
 }
-.mc .keyboard {
-  margin: 16px 0 0;
+.mc .passage-keyboard {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 6px 2px;
+  height: auto;
+  overflow: visible;
+  margin: 14px 0;
+  border: 0;
+  background: transparent;
+}
+.mc .passage-keyboard,
+.piano-octave .key {
+  touch-action: pan-y pinch-zoom;
+}
+.piano-octave {
+  position: relative;
+  display: flex;
+  height: 122px;
+  overflow: hidden;
+  border: 2px solid #302b29;
+  border-radius: 4px;
+  background: #302b29;
+}
+.piano-octave .key.black {
+  width: calc(64% / var(--white-keys));
+}
+.piano-octave .key.black .key-name {
+  color: inherit;
+}
+.piano-octave .key .shortcut {
+  font-size: 0.65rem;
+}
+.piano-octave .key-name {
+  font-size: 0.7rem;
+}
+.piano-octave .key:focus-visible {
+  outline-offset: -3px;
+}
+.piano-octave .key[data-cue]::before {
+  align-self: center;
+  font: 700 0.85rem/1 var(--sans);
+}
+.piano-octave .key[data-cue="target"]::before {
+  content: '●';
+  color: var(--accent);
+}
+.piano-octave .black[data-cue="target"]::before {
+  color: #ffc4cc;
+}
+.piano-octave .key[data-cue="found"]::before,
+#coach-notes .found::before {
+  content: '✓ ';
+}
+.piano-octave .key[data-cue="found"] {
+  background: var(--sage);
+  color: white;
+}
+.piano-octave .key[data-cue="found"] .key-name {
+  color: inherit;
+}
+.mc-key-legend,
+.mc-key-controls {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mc-key-legend {
+  display: flex;
+  gap: 14px;
+}
+.mc-key-legend i {
+  color: var(--accent);
+  font-style: normal;
+}
+#coach-key-found i {
+  color: var(--sage);
+  font-weight: 700;
+}
+#coach-key-range {
+  margin-left: 4px;
+  color: var(--ink);
+  font: 500 0.87rem var(--mono);
+}
+.mc-key-controls .actions {
+  gap: 6px;
+}
+.mc-key-controls .button {
+  min-height: 36px;
+  padding: 7px 12px;
 }
 .mc-metrics {
   display: grid;
@@ -196,6 +282,59 @@
   padding: 15px;
   color: #193b31;
   border-radius: 8px;
+}
+.mc-drill {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  background: var(--green);
+  border-left: 3px solid var(--sage);
+  border-radius: 5px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+.mc-drill strong {
+  color: var(--sage);
+}
+.mc-drill small {
+  margin-top: 2px;
+}
+.mc-revisit {
+  margin: 18px 0;
+}
+.mc-revisit h3 {
+  margin: 0;
+}
+#coach-review .mc-revisit p {
+  margin: 4px 0 10px;
+}
+.mc-bar-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 8px;
+}
+.mc-bar-choice {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+  padding: 10px 12px;
+  text-align: left;
+}
+.mc-bar-choice strong {
+  color: var(--accent);
+}
+.mc-bar-choice:hover,
+.mc-bar-choice:focus-visible {
+  border-color: var(--accent);
+  background: var(--rose);
+}
+#coach-review .mc-revisit details {
+  margin: 10px 0;
+}
+.mc-revisit summary {
+  margin-bottom: 8px;
 }
 #coach-review details {
   margin: 20px 0;

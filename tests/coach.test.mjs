@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { targets, evaluate, summarize, advice } from '../studio/coach-model.js';
+import { targets, passageKeyboardRange, evaluate, summarize, advice } from '../studio/coach-model.js';
+import { renderKeyboard } from '../studio/piano-keyboard.js';
 import { charts, getChart, chartFor, bandPlan, usesPickup } from '../studio/band-arrangements.js';
 import { library, keysFor, readDraft } from '../studio/arranger-library.js';
 import { compile, reharmonized, startingState } from '../studio/content/arranger-model.js';
@@ -8,6 +9,33 @@ import { pianoAttacks } from '../studio/audio.js';
 
 const group = (beat, notes, bar = 0) => ({ beat, notes, bar, pulse: (beat % 4) + 1 });
 const note = (midi, ms) => ({ midi, ms });
+
+test('the passage keyboard covers later attacks and puts the opening Tea for Two voicing on the letter keys', () => {
+  const chart = getChart('standard-tea-for-two');
+  const groups = targets(chart, { first: 2, last: 5 }, 'both');
+  const { first, last, shortcutBase } = passageKeyboardRange(groups);
+  assert.deepEqual(groups[0].notes, [44, 48, 55, 67]);
+  assert.ok(groups[0].notes.every((n) => n >= shortcutBase && n <= shortcutBase + 24));
+  assert.ok(groups.every((g) => g.notes.every((n) => n >= first && n <= last)));
+  assert.deepEqual(passageKeyboardRange([group(0, [60]), group(2, [21, 108])]), {
+    first: 21, last: 108, shortcutBase: 60,
+  });
+  assert.deepEqual(passageKeyboardRange([]), { first: 48, last: 72, shortcutBase: 48 });
+});
+
+test('wrapping the piano into octaves renders each pitch once and preserves the computer shortcuts', () => {
+  const keys = (html) => [...html.matchAll(/data-note="(\d+)"[^>]*><span class="shortcut">([^<]*)/g)]
+    .map(([, midi, shortcut]) => [Number(midi), shortcut]);
+  const full = keys(renderKeyboard(21, { last: 108, shortcutBase: 43, wrap: true }));
+  assert.deepEqual(full.map(([midi]) => midi), Array.from({ length: 88 }, (_, i) => 21 + i));
+  assert.deepEqual(full.filter(([, shortcut]) => shortcut), keys(renderKeyboard(43)));
+  assert.equal(full.find(([n]) => n === 67)[1], 'M');
+  const studio = keys(renderKeyboard(48));
+  assert.equal(studio.length, 25);
+  assert.deepEqual(studio[0], [48, 'A']);
+  assert.deepEqual(studio.at(-1), [72, 'M']);
+});
+
 test('one attack earns at most one match and repeated notes use the closest feasible assignment', () => {
   const g = [group(0, [60]), group(0.25, [60])];
   const one = evaluate(g, [note(60, 105)], 120);
@@ -50,6 +78,38 @@ test('silence, untimed shapes and late attacks never earn invented timing credit
   assert.equal(step.offset, null);
   assert.equal(step.together, 1);
   assert.equal(step.weak, null);
+});
+test('bar retries rank errors per written note and report what went wrong in each bar', () => {
+  const row = (bar, notes, hits, extra = []) => ({
+    ...group(bar * 4, notes, bar),
+    hit: hits.map(([midi, delta]) => ({ midi, delta })),
+    extra,
+  });
+  const result = summarize([
+    row(2, [48], [], [49]),
+    row(3, [55], [[55, 0]]),
+    row(4, [60, 64, 67], [[60, -100], [64, 120]], [61]),
+    row(4, [68], [[68, 0]]),
+    row(5, [72], []),
+    row(6, [76], []),
+  ], 90);
+  assert.equal(result.weak, 2);
+  assert.deepEqual(result.problemBars.map((bar) => bar.bar), [2, 4, 5, 6]);
+  assert.deepEqual(result.problemBars[1], {
+    bar: 4, errors: 5, total: 4, missing: 1, extra: 1, early: 1, late: 1, spread: 1,
+  });
+});
+test('step-practice retries count extra pitches and keep clean bars out of the list', () => {
+  const rows = [
+    { ...group(0, [60, 64]), hit: [{ midi: 60 }, { midi: 64 }], extra: [61] },
+    { ...group(4, [67], 1), hit: [{ midi: 67 }], extra: [] },
+  ];
+  const result = summarize(rows);
+  assert.equal(result.weak, 0);
+  assert.deepEqual(result.problemBars, [
+    { bar: 0, errors: 1, total: 2, missing: 0, extra: 1, early: 0, late: 0, spread: 0 },
+  ]);
+  assert.deepEqual(summarize([rows[1]]).problemBars, []);
 });
 test('each coach part agrees with the band guide across every form, including pickup bars and waltzes', () => {
   for (const c of charts)

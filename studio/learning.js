@@ -15,6 +15,7 @@ import {
   setMode,
 } from './quiz-planner.js';
 import { getChart } from './band-arrangements.js';
+import { takeTempoLabel } from './take-tempo.js';
 import { getStats, thisWeek, account, syncState, accountKey, savedLessons } from './progress.js';
 import { icon, esc, link, meter, pageHead, plural, dateKey } from './ui.js';
 
@@ -299,7 +300,7 @@ export function progressPage() {
                     : e.type === 'set-tune'
                       ? 'Set rehearsal · Tune ' + (e.slot + 1) + ' of ' + e.total
                       : e.type === 'take'
-                        ? 'Recorded take · ' + e.bpm + ' BPM'
+                        ? 'Recorded take · ' + takeTempoLabel(e)
                         : plural(e.minutes, 'minute') + ' of practice';
             return `<div class="activity-row"><span class="stat-icon ${e.type === 'practice' ? 'green' : 'rose'}">${icon(e.type === 'lesson' ? 'book' : e.type === 'answer' ? 'quiz' : 'piano', 17)}</span><div><strong>${esc(action)}</strong><small>${esc(label || e.item)}</small></div><time>${esc(new Date(e.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</time></div>`;
           })
