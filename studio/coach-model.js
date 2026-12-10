@@ -23,6 +23,49 @@ export function targets(chart, range, hand) {
   }
   return groups;
 }
+
+// A note printed for the other hand can fall between this hand's attacks.
+// A tie across the barline can be sounded in isolation without adding a scored attack.
+export function scoreSelection(chart, range, hand, groups, bar, beatInBar) {
+  const beat = (bar - range.first) * chart.meter + beatInBar;
+  const index = groups.findLastIndex((g) => g.bar === bar && g.beat <= beat + 1e-6);
+  if (index >= 0) return { index };
+  const isolated = targets(chart, { first: bar, last: bar }, hand);
+  const held = isolated.findLast((g) => g.beat <= beatInBar + 1e-6);
+  if (!held) {
+    const next = groups.findIndex((g) => g.bar === bar);
+    if (next >= 0) return { index: next };
+  }
+  const selectedBeat = held?.beat ?? beatInBar;
+  return {
+    index: -1,
+    preview: {
+      bar,
+      beat: (bar - range.first) * chart.meter + selectedBeat,
+      pulse: 1 + selectedBeat,
+      target: held || null,
+    },
+  };
+}
+
+export function passageKeyboardRange(groups) {
+  const notes = groups.flatMap((group) => group.notes);
+  if (!notes.length) return { first: 48, last: 72, shortcutBase: 48 };
+  const lowest = Math.min(...notes);
+  const highest = Math.max(...notes);
+  const first = Math.max(21, Math.min(84, 12 * Math.floor(lowest / 12)));
+  const last = Math.min(108, 12 * Math.ceil(Math.max(highest, first + 24) / 12));
+
+  // Keep the familiar C-based letter layout when it covers the opening shape.
+  // Slide it just far enough to reach the treble note of a two-octave voicing.
+  const opening = groups.find((group) => group.notes.length).notes;
+  const low = Math.min(...opening);
+  const high = Math.max(...opening);
+  const octave = 12 * Math.floor(low / 12);
+  const start = high - low <= 24 ? Math.max(octave, high - 24) : octave;
+  return { first, last, shortcutBase: Math.max(first, Math.min(last - 24, start)) };
+}
+
 const median = (xs) => {
   if (!xs.length) return null;
   const a = [...xs].sort((a, b) => a - b);
@@ -97,7 +140,9 @@ export function summarize(rows, tolerance = null) {
     const times = row.hit.map((h) => h.delta);
     row.delta = timed ? median(times) : null;
     row.spread = timed && times.length > 1 ? Math.max(...times) - Math.min(...times) : null;
-    row.outside = timed ? times.filter((t) => Math.abs(t) > tolerance).length : 0;
+    const early = timed ? times.filter((t) => t < -tolerance).length : 0;
+    const late = timed ? times.filter((t) => t > tolerance).length : 0;
+    row.outside = early + late;
     const split = timed && row.spread > 75;
     row.clean = !row.missing.length && !row.extra.length && !row.outside && !split;
     if (row.clean) clean++;
@@ -109,12 +154,21 @@ export function summarize(rows, tolerance = null) {
     expected += row.notes.length;
     extra += row.extra.length;
     if (timed) offsets.push(...times);
-    const b = bars.get(row.bar) || { bar: row.bar, errors: 0, total: 0 };
+    const b = bars.get(row.bar) || {
+      bar: row.bar, errors: 0, total: 0, missing: 0, extra: 0, early: 0, late: 0, spread: 0,
+    };
+    b.missing += row.missing.length;
+    b.extra += row.extra.length;
+    b.early += early;
+    b.late += late;
+    b.spread += Number(split);
     b.errors += row.missing.length + row.extra.length + row.outside + Number(split);
     b.total += row.notes.length;
     bars.set(row.bar, b);
   }
-  const worst = [...bars.values()].sort((a, b) => b.errors / b.total - a.errors / a.total)[0];
+  const problemBars = [...bars.values()]
+    .filter((bar) => bar.errors)
+    .sort((a, b) => b.errors / b.total - a.errors / a.total || a.bar - b.bar);
   return {
     rows,
     expected,
@@ -130,7 +184,8 @@ export function summarize(rows, tolerance = null) {
       : null,
     offset: median(offsets),
     absolute: median(offsets.map(Math.abs)),
-    weak: worst?.errors ? worst.bar : null,
+    problemBars,
+    weak: problemBars[0]?.bar ?? null,
   };
 }
 export function advice(r, bpm) {

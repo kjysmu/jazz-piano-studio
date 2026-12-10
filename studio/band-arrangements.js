@@ -93,9 +93,25 @@ export function rangeFor(chart, index) {
     ? { first: part.firstBar - 1, last: part.lastBar - 1 }
     : { first: 0, last: chart.bars.length - 1 };
 }
+
+// The score labels bars from one. The playback functions use zero-based inclusive bounds.
+export function customRange(chart, firstBar, lastBar) {
+  const count = chart.bars.length;
+  const barNumber = (value, fallback) => {
+    const n = typeof value === 'string' && value.trim() ? Number(value) : value;
+    return Number.isInteger(n) ? Math.max(1, Math.min(n, count)) : fallback;
+  };
+  const first = barNumber(firstBar, 1) - 1;
+  const last = Math.max(first, barNumber(lastBar, first + 1) - 1);
+  // A mid-form ending has no space reserved for the next pickup. Give the
+  // written pickup its own bar on each pass so it cannot cover the ending.
+  return chart.pickupBar && first === 0 && last > 0 && last < count - 1
+    ? { first, last, pickupInCountIn: false }
+    : { first, last };
+}
 // In full-form playback a written pickup occupies the count-in. Later choruses start on the downbeat.
 export function usesPickup(chart, range) {
-  return chart.pickupBar && range.first === 0 && range.last > 0;
+  return chart.pickupBar && range.first === 0 && range.last > 0 && range.pickupInCountIn !== false;
 }
 export function chorusBeats(chart, range) {
   return (range.last - range.first + 1 - Number(usesPickup(chart, range))) * chart.meter;

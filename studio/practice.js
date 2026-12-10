@@ -12,6 +12,7 @@ import {
 import { addEvent } from './progress.js';
 import { progressionStaff, highlightScore } from './score-view.js';
 import { pitchClasses } from './content/score-study.js';
+import { pianoShortcuts, renderKeyboard } from './piano-keyboard.js';
 
 const keys = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
 const minorKeys = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
@@ -66,33 +67,6 @@ const cadences = {
     ]),
   },
 };
-const shortcuts = [
-  'a',
-  'w',
-  's',
-  'e',
-  'd',
-  'f',
-  't',
-  'g',
-  'y',
-  'h',
-  'u',
-  'j',
-  'k',
-  'o',
-  'l',
-  'p',
-  ';',
-  "'",
-  'z',
-  'x',
-  'c',
-  'v',
-  'b',
-  'n',
-  'm',
-];
 let root = 0,
   progression = 'major',
   base = 48,
@@ -131,16 +105,7 @@ function exercise() {
   };
 }
 export function keyboard(start = base) {
-  const whites = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24];
-  const key = (delta, black, left) => {
-    const n = start + delta,
-      label = noteName(n);
-    return `<button type="button" data-note="${n}" aria-label="Play ${esc(label)}" class="key ${black ? 'black' : 'white'}" style="${black ? `left:${(100 * left) / whites.length}%` : ''}"><span class="shortcut">${esc(shortcuts[delta]?.toUpperCase() || '')}</span>${black ? '' : `<span class="key-name">${esc(label)}</span>`}</button>`;
-  };
-  return `<div class="keyboard" data-piano-base="${start}" role="group" aria-label="Two-octave piano">${whites.map((d) => key(d, false)).join('')}${whites
-    .slice(0, -1)
-    .map((d, i) => (whites[i + 1] - d === 2 ? key(d + 1, true, i + 1) : ''))
-    .join('')}</div>`;
+  return renderKeyboard(start);
 }
 export function tempoControls() {
   return `<div class="tempo-controls"><button class="icon-button" aria-label="Decrease tempo" data-action="tempo-down">${icon('minus', 16)}</button><label><span class="sr">Tempo in beats per minute</span><input class="number-tempo" type="number" min="35" max="240" value="${metro.bpm}" data-tempo-number> <span>BPM</span></label><button class="icon-button" aria-label="Increase tempo" data-action="tempo-up">${icon('plus', 16)}</button></div>`;
@@ -325,7 +290,7 @@ export function bindKeyboard(onNote) {
       if (!e.repeat) pressKey('access' + e.code, +e.target.closest('[data-note]').dataset.note);
       return;
     }
-    const i = shortcuts.indexOf(e.key.toLowerCase());
+    const i = pianoShortcuts.indexOf(e.key.toLowerCase());
     if (i < 0) return;
     e.preventDefault();
     if (!e.repeat)

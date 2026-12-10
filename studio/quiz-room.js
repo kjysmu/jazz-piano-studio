@@ -4,7 +4,7 @@ import { questions } from './content/quizzes.js';
 import { levelNames, questionLevel } from './content/quiz-levels.js';
 import { addEvent, getStats } from './progress.js';
 import { forget, isChoice, remember, savedRun } from './quiz-session.js';
-import { icon, esc, link, pageHead, dateKey } from './ui.js';
+import { icon, esc, link, pageHead, dateKey, plural } from './ui.js';
 import { stopSequence } from './audio.js';
 import { getChart } from './band-arrangements.js';
 import { getTrack, missingPage } from './learning.js';
@@ -38,6 +38,17 @@ const labels = {
   takes: 'Compare piano takes',
   review: 'Missed questions',
 };
+const retryPrefix = 'retry-';
+function sessionMode(mode) {
+  return /^(?:retry-)?tune-/.test(mode) ? mode.split('?')[0] : mode;
+}
+function originalResults(mode, retry, style) {
+  const source = mode.slice(retryPrefix.length);
+  const original = savedRun(sessionMode(source));
+  return original?.done && original.id === retry.originId
+    ? link('quiz/' + source, 'Back to original results', style, 'previous')
+    : link('quizzes', 'Quiz room', style);
+}
 function tuneFor(mode) {
   return mode.startsWith('tune-') && getChart(mode.slice(5).split('?')[0]);
 }
@@ -49,7 +60,8 @@ function tuneReturn(chart) {
     set && Number.isInteger(slot) && slot > 0 ? '?set=' + encodeURIComponent(set) + '&slot=' + slot : '';
   return 'bandstand/' + chart.id + suffix;
 }
-function quizBack(mode) {
+function quizBack(mode, run) {
+  if (mode.startsWith(retryPrefix)) return originalResults(mode, run, 'text-link');
   const chart = tuneFor(mode);
   if (chart) return link(tuneReturn(chart), 'Return to tune', 'text-link', 'bandstand');
   const filter = parseSet(mode);
@@ -64,6 +76,7 @@ function quizBack(mode) {
   return link('quizzes', 'Quiz room', 'text-link');
 }
 function modeLabel(mode) {
+  if (mode.startsWith(retryPrefix)) return 'Missed-question retry';
   const chart = tuneFor(mode);
   if (chart) return chart.title + ' · Tune quiz';
   if (Object.hasOwn(labels, mode)) return labels[mode];
@@ -83,7 +96,8 @@ function openPool(mode, stats) {
   return questions.filter((q) => q.track === mode);
 }
 function getRun(mode, fresh = false) {
-  if (mode.startsWith('tune-')) mode = mode.split('?')[0];
+  mode = sessionMode(mode);
+  if (mode.startsWith(retryPrefix)) return savedRun(mode);
   let run = fresh ? null : savedRun(mode);
   const fixed = mode === 'daily' || mode === 'check-in';
   if (run && !fixed) return run;
@@ -160,16 +174,18 @@ function questionMusic(id, q, graded) {
 export function quizPage(mode) {
   if (!modeLabel(mode)) return missingPage();
   const r = getRun(mode);
+  if (!r && mode.startsWith(retryPrefix))
+    return `${pageHead('Retry unavailable', 'Open a completed quiz in this tab to retry its missed questions.')}${link('quizzes', 'Choose a quiz', 'button primary')}`;
   if (!r && mode !== 'review')
     return `${pageHead('No matching questions', 'Adjust your topics, levels, or practice history to find questions.')}${link(parseSet(mode) ? 'quizzes/' + mode : 'quizzes', 'Edit practice set', 'button primary')}`;
   if (!r)
     return `${pageHead(modeLabel(mode))}<div class="panel quiz-empty"><div class="quick-icon green">${icon('dotcheck', 25)}</div><h2>Your review list is clear</h2><p>When you miss a question it goes into this list. A correct answer clears it.</p>${link('quizzes', 'Choose a quiz', 'button primary')}</div>`;
-  if (r.done) return results(r);
+  if (r.done) return results(r, mode);
   const q = questionById.get(r.ids[r.index]),
     graded = Number.isInteger(r.answers[r.index]),
     selected = graded ? r.answers[r.index] : r.chosen;
   const correct = selected === q.answer;
-  return `<div class="quiz-focus"><div class="section-head quiz-top">${quizBack(mode)}<span class="eyebrow">${esc(modeLabel(mode))}</span></div><div class="panel question-card" data-item="${esc(q.id)}" data-run="${esc(r.id)}"><div class="question-meta"><span class="eyebrow accent">Question ${r.index + 1} of ${r.ids.length}</span><span>${esc(getTrack(q.track).title)} · ${levelNames[questionLevel(q)]}</span></div><div class="quiz-line"><span style="width:${(100 * (r.index + 1)) / r.ids.length}%"></span></div><h1>${esc(q.questionText || q.prompt)}</h1>${questionMusic('question-' + q.id, q, graded)}<div class="answer-list" role="group" aria-label="Answer choices">${q.choices
+  return `<div class="quiz-focus"><div class="section-head quiz-top">${quizBack(mode, r)}<span class="eyebrow">${esc(modeLabel(mode))}</span></div><div class="panel question-card" data-item="${esc(q.id)}" data-run="${esc(r.id)}"><div class="question-meta"><span class="eyebrow accent">Question ${r.index + 1} of ${r.ids.length}</span><span>${esc(getTrack(q.track).title)} · ${levelNames[questionLevel(q)]}</span></div><div class="quiz-line"><span style="width:${(100 * (r.index + 1)) / r.ids.length}%"></span></div><h1>${esc(q.questionText || q.prompt)}</h1>${questionMusic('question-' + q.id, q, graded)}<div class="answer-list" role="group" aria-label="Answer choices">${q.choices
     .map((c, i) => {
       const state = graded
         ? i === q.answer
@@ -186,7 +202,14 @@ export function quizPage(mode) {
       '',
     )}</div>${graded ? `<div class="feedback ${correct ? 'right' : 'wrong'}" role="status"><strong>${correct ? 'Correct.' : 'Correct answer: ' + esc(q.choices[q.answer])}</strong><p>${esc(q.explanation)}</p>${relatedReading(q)}</div>` : ''}<div class="question-foot">${graded ? `<button class="button primary" data-action="quiz-next">${r.index === r.ids.length - 1 ? 'See results' : 'Next question'}</button>` : `<button class="button primary" data-action="quiz-check" ${selected === null ? 'disabled' : ''}>Check answer</button>`}</div></div></div>`;
 }
-function results(r) {
+function retryAction(r, missedCount) {
+  if (!missedCount) return '';
+  const pending = r.mode.startsWith(retryPrefix) ? null : savedRun(retryPrefix + r.mode);
+  const resume = pending?.originId === r.id && !pending.done;
+  const label = resume ? 'Resume missed-question retry' : 'Retry ' + plural(missedCount, 'missed question');
+  return `<button class="button primary" data-action="quiz-retry">${label}</button>`;
+}
+function results(r, mode) {
   const scores = pathScores(r),
     stats = getStats();
   const score = scores.reduce((n, path) => n + path.correct, 0);
@@ -195,7 +218,9 @@ function results(r) {
     Math.max(0, Number.isInteger(r.reviewPage) ? r.reviewPage : 0),
   );
   const offset = reviewPage * reviewPageSize;
-  const tune = tuneFor(r.mode);
+  const retry = r.mode.startsWith(retryPrefix);
+  const source = retry ? r.mode.slice(retryPrefix.length) : r.mode;
+  const tune = tuneFor(source);
   const next = tune
     ? {
         title: 'Play ' + tune.title,
@@ -204,10 +229,11 @@ function results(r) {
         route: tuneReturn(tune),
         action: 'Return to tune',
       }
-    : recommendPractice(r, stats.done);
-  const again = ['daily', 'check-in'].includes(r.mode)
+    : recommendPractice(retry ? { ...r, mode: source } : r, stats.done);
+  const anotherSet = ['daily', 'check-in'].includes(r.mode)
     ? '<a class="button secondary" data-open-quiz="mixed" href="#/quiz/mixed">Practice another set</a>'
     : '<button class="button secondary" data-action="quiz-fresh">Start another set</button>';
+  const again = retry ? originalResults(mode, r, 'button secondary') : anotherSet;
   const breakdown =
     scores.length > 1
       ? `<section class="panel pane score-panel"><h2>Results by path</h2><ul>${scores
@@ -218,7 +244,7 @@ function results(r) {
           .join('')}</ul></section>`
       : '';
   return `<div class="quiz-focus"><div class="panel results"><span class="quick-icon rose">${icon('vinyl', 28)}</span><span class="eyebrow accent">${esc(modeLabel(r.mode))} complete</span><h1>${score} <em>of</em> ${r.ids.length} correct</h1>
-    <p>Your answers are in your practice log.</p><div class="actions">${again}${parseSet(r.mode) ? link('quizzes/' + r.mode, 'Edit practice set', 'text-link') : ''}${link('progress', 'View my progress', 'text-link')}</div></div>
+    <p>Your answers are in your practice log.</p><div class="actions">${retryAction(r, r.ids.length - score)}${again}${parseSet(r.mode) ? link('quizzes/' + r.mode, 'Edit practice set', 'text-link') : ''}${link('progress', 'View my progress', 'text-link')}</div></div>
     <section class="next-study"><span class="eyebrow accent">Your next step</span><h2>${esc(next.title)}</h2><p>${esc(next.reason)} ${esc(next.detail)}</p>${link(next.route, next.action, 'button primary', next.route === 'practice' ? 'piano' : 'book')}</section>
     ${breakdown}<section class="panel pane"><h2 id="answer-review-title" tabindex="-1">Answer review</h2>${r.ids.length > reviewPageSize ? `<nav class="review-paging" aria-label="Answer review pages"><span>Questions ${offset + 1}–${Math.min(offset + reviewPageSize, r.ids.length)} of ${r.ids.length}</span><button type="button" class="button secondary" data-action="quiz-review-prev" ${offset ? '' : 'disabled'}>Previous</button><button type="button" class="button secondary" data-action="quiz-review-next" ${offset + reviewPageSize >= r.ids.length ? 'disabled' : ''}>Next</button></nav>` : ''}${r.ids
       .slice(offset, offset + reviewPageSize)
@@ -230,6 +256,33 @@ function results(r) {
       })
       .join('')}</section></div>`;
 }
+function focusQuestionHeading() {
+  const heading = document.querySelector('#main h1');
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus();
+  }
+}
+function startMissedRetry(r, mode, redraw) {
+  const ids = r.ids.filter((id, i) => questionById.get(id).answer !== r.answers[i]);
+  if (!ids.length) return;
+  const route = mode.startsWith(retryPrefix) ? mode : retryPrefix + mode;
+  const key = sessionMode(route);
+  const originId = r.originId ?? r.id;
+  const previous = savedRun(key);
+  if (!previous || previous.done || previous.originId !== originId) {
+    remember({
+      mode: key, id: crypto.randomUUID(), originId,
+      ids, index: 0, chosen: null, answers: [], done: false,
+    });
+  }
+  stopSequence();
+  if (route !== mode) location.hash = '/quiz/' + route;
+  else {
+    redraw();
+    focusQuestionHeading();
+  }
+}
 export function quizAction(action, value, mode, redraw) {
   const r = getRun(mode);
   if (!r) return;
@@ -238,6 +291,10 @@ export function quizAction(action, value, mode, redraw) {
   if (shown && (shown.dataset.run !== r.id || shown.dataset.item !== q.id || r.done)) {
     stopSequence();
     redraw();
+    return;
+  }
+  if (action === 'quiz-retry' && r.done) {
+    startMissedRetry(r, mode, redraw);
     return;
   }
   if (action === 'quiz-choice' && !r.done && !isChoice(r.answers[r.index]) && isChoice(Number(value)))
@@ -272,11 +329,5 @@ export function quizAction(action, value, mode, redraw) {
       ?.focus({ preventScroll: true });
   if (action === 'quiz-check')
     document.querySelector('[data-action="quiz-next"]')?.focus({ preventScroll: true });
-  if (action === 'quiz-next') {
-    const heading = document.querySelector('#main h1');
-    if (heading) {
-      heading.tabIndex = -1;
-      heading.focus();
-    }
-  }
+  if (action === 'quiz-next') focusQuestionHeading();
 }
