@@ -65,3 +65,9 @@ The reference library connects 11 supplied books and 75 online resources to the 
 Piano samples are from Alexander Holm’s [Salamander Grand Piano](https://github.com/Tonejs/audio/tree/master/salamander), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Offbeat changes playback pitch and note envelopes. The WebM recorder uses [fix-webm-duration 1.0.6](https://github.com/yusitnikov/fix-webm-duration) to store a seekable duration in each take. Its MIT license is included with the library. Font licenses are included with the bundled fonts.
 
 Score engraving uses [abcjs](https://www.abcjs.net/) 6.7.3, distributed locally with its MIT license. The scores use the original authored pitch spellings. For older listening clips with expressive timing, a note below the score identifies when durations have been rounded for reading.
+
+## License
+
+The original source code in this repository is licensed under the [MIT License](LICENSE).
+
+Third-party code, fonts, piano samples, and other third-party materials retain their respective licenses and attribution requirements. See [Learning materials](#learning-materials) above and the license and credit notices distributed with those files.
